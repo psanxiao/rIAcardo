@@ -56,7 +56,8 @@ def is_due(cadence: str, day: int, last_run, today: date) -> bool:
         # First run: wait for the chosen weekday instead of firing immediately.
         return today.weekday() == day
     last_scheduled = last_scheduled_on_or_before(day, today)
-    return (last_scheduled - last_run).days >= interval
+    last_run_scheduled = last_scheduled_on_or_before(day, last_run)
+    return (last_scheduled - last_run_scheduled).days >= interval
 
 
 def next_run_date(cadence: str, day: int, last_run, today: date) -> date:
@@ -67,10 +68,9 @@ def next_run_date(cadence: str, day: int, last_run, today: date) -> date:
         return today + timedelta(days=(day - today.weekday()) % 7)
 
     interval = CADENCE_INTERVAL_DAYS.get(cadence, CADENCE_INTERVAL_DAYS[DEFAULT_CADENCE])
-    # First occurrence of the chosen weekday after the last run...
-    nxt = last_run + timedelta(days=((day - last_run.weekday()) % 7) or 7)
-    # ...then advance by whole weeks until the cadence interval is met.
-    while (nxt - last_run).days < interval:
+    last_run_scheduled = last_scheduled_on_or_before(day, last_run)
+    nxt = last_run_scheduled + timedelta(days=interval)
+    while nxt <= today:
         nxt += timedelta(days=7)
     return nxt
 

@@ -52,7 +52,10 @@ class PooledConnection:
                 except Exception:
                     pass
                 try:
-                    self._pool.putconn(self._conn)
+                    if not self._conn.closed:
+                        self._pool.putconn(self._conn)
+                    else:
+                        self._pool.putconn(self._conn, close=True)
                 except Exception:
                     try:
                         self._conn.close()
@@ -74,6 +77,20 @@ class PooledConnection:
         return self._conn.__exit__(exc_type, exc_val, exc_tb)
 
 
+def _is_connection_alive(conn) -> bool:
+    """Checks if a pooled psycopg2 connection is still open and responsive."""
+    if conn is None or getattr(conn, "closed", 1) != 0:
+        return False
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1")
+        if conn.status == psycopg2.extensions.STATUS_IN_TRANSACTION:
+            conn.rollback()
+        return True
+    except Exception:
+        return False
+
+
 def get_db_connection():
     """Returns a pooled connection. Caller MUST call conn.close() to return it to the pool."""
     pool = _get_pool()
@@ -88,6 +105,14 @@ def get_db_connection():
             print(f"Error connecting to the PostgreSQL database: {e}")
             return None
     try:
+        for _ in range(_POOL_MAX):
+            conn = pool.getconn()
+            if _is_connection_alive(conn):
+                return PooledConnection(conn, pool)
+            try:
+                pool.putconn(conn, close=True)
+            except Exception:
+                pass
         conn = pool.getconn()
         return PooledConnection(conn, pool)
     except PoolError as e:

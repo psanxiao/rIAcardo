@@ -34,6 +34,15 @@ class TestIsDue:
         # Last run two Mondays ago, today is Wednesday: it should catch up.
         assert is_due("weekly", 0, MONDAY - timedelta(days=7), MONDAY + timedelta(days=2)) is True
 
+    def test_weekly_still_due_on_next_scheduled_day_after_late_catchup(self):
+        # Scheduled for Sunday (day=6), caught up on Monday (2026-11-09).
+        # Must NOT be due Tuesday..Saturday, and MUST be due on Sunday 2026-11-15.
+        last_run_monday = date(2026, 11, 9)
+        assert is_due("weekly", 6, last_run_monday, date(2026, 11, 9)) is False
+        assert is_due("weekly", 6, last_run_monday, date(2026, 11, 12)) is False
+        assert is_due("weekly", 6, last_run_monday, date(2026, 11, 15)) is True
+        assert next_run_date("weekly", 6, last_run_monday, date(2026, 11, 12)) == date(2026, 11, 15)
+
     def test_biweekly_not_due_after_one_week(self):
         assert is_due("biweekly", 0, _monday(0), _monday(1)) is False
 

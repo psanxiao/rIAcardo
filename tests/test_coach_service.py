@@ -200,6 +200,27 @@ class TestCallGroq:
             res = asyncio.run(_call_groq([{"role": "user", "content": "hola"}]))
             assert res == "Respuesta desde fallback"
 
+    def test_call_groq_fallback_on_refusal(self):
+        """Should fallback to next model when primary returns a canned refusal."""
+        from api.services.coach_service import _call_groq
+
+        resp_refusal = MagicMock()
+        resp_refusal.status_code = 200
+        resp_refusal.json.return_value = {
+            "choices": [{"message": {"content": "Lo siento, pero no puedo ayudar con esa solicitud."}}]
+        }
+
+        resp_ok = MagicMock()
+        resp_ok.status_code = 200
+        resp_ok.json.return_value = {
+            "choices": [{"message": {"content": "## Resumen Ejecutivo\nInforme completo del entrenador."}}]
+        }
+
+        with patch('api.services.coach_service._get_http_client') as mock_client:
+            mock_client.return_value.post = AsyncMock(side_effect=[resp_refusal, resp_ok])
+            res = asyncio.run(_call_groq([{"role": "user", "content": "hola"}]))
+            assert "Resumen Ejecutivo" in res
+
 
 class TestCoachHelpersAndPayload:
     """Tests for coach persona loading, zone compaction, and non-redundant activity payload."""

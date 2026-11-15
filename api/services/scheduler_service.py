@@ -84,7 +84,9 @@ async def run_due_plans() -> int:
         generated = 0
         today = datetime.now().date()
         try:
-            for user_id in _enabled_user_ids(conn):
+            user_ids = _enabled_user_ids(conn)
+            print(f"[SCHEDULER] Checking due plans for {len(user_ids)} enabled user(s) on {today}...")
+            for user_id in user_ids:
                 try:
                     schedule = get_plan_schedule(conn, user_id)
                     if not schedule["enabled"]:
@@ -94,8 +96,10 @@ async def run_due_plans() -> int:
                     if schedule["last_run"]:
                         last_run = datetime.fromisoformat(schedule["last_run"]).date()
                     if not is_due(schedule["cadence"], schedule["day"], last_run, today):
+                        print(f"[SCHEDULER] User {user_id} not due today (day={schedule['day']}, last_run={last_run}, next_run={schedule['next_run']}).")
                         continue
 
+                    print(f"[SCHEDULER] Generating scheduled plan for user {user_id} (last_run={last_run})...")
                     if await _generate_for_user(conn, user_id):
                         generated += 1
                 except Exception as e:

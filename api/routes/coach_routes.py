@@ -97,6 +97,11 @@ async def generate_report(request: Request, user_id: str = Depends(get_current_u
         result = await generate_coach_report(conn, user_id)
         if "error" in result:
             raise HTTPException(status_code=400, detail=result["error"])
+        try:
+            from api.services.planning_service import mark_plan_generated
+            mark_plan_generated(conn, user_id)
+        except Exception:
+            pass
         return result
     except HTTPException:
         raise

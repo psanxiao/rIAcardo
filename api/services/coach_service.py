@@ -330,6 +330,25 @@ def _parse_plan(text: str) -> list:
 # Reusable async client (connection pooling, HTTP/2)
 _http_client = None
 
+_REFUSAL_PHRASES = (
+    "lo siento, pero no puedo",
+    "lo siento, no puedo",
+    "no puedo ayudar con esa solicitud",
+    "no puedo cumplir con esa solicitud",
+    "i'm sorry, but i can't",
+    "i am sorry, but i cannot",
+    "i cannot fulfill",
+    "i can't help with that",
+)
+
+
+def _is_model_refusal(text: str) -> bool:
+    """Detects canned safety/policy refusal strings so the caller can try a fallback model."""
+    if not text or len(text) > 250:
+        return False
+    low = text.strip().lower()
+    return any(low.startswith(p) or p in low for p in _REFUSAL_PHRASES)
+
 
 def _get_http_client():
     global _http_client
@@ -369,9 +388,13 @@ async def _call_groq(messages: list, temperature: float = 0.5, response_format: 
                 if response.status_code == 200:
                     data = response.json()
                     content = (data['choices'][0]['message'].get('content') or '').strip()
-                    if content:
+                    if content and not _is_model_refusal(content):
                         return content
-                    last_error = f"Empty content from {current_model} (finish_reason={data['choices'][0].get('finish_reason')})"
+                    last_error = (
+                        f"Refusal from {current_model}: {content!r}"
+                        if content
+                        else f"Empty content from {current_model} (finish_reason={data['choices'][0].get('finish_reason')})"
+                    )
                     print(f"[GROQ] {last_error}, attempting next fallback...")
                     break
 
