@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import { Spinner, ErrorState } from '../components/ui';
+import GarminWorkoutsSettings from '../components/settings/GarminWorkoutsSettings';
 import { User, Mail, Lock, Link as LinkIcon, CheckCircle2, XCircle, AlertCircle, Save, ShieldCheck, Calendar as CalendarIcon, RefreshCw } from 'lucide-react';
 
 const Cuenta = () => {
@@ -290,14 +291,17 @@ const Cuenta = () => {
                     </button>
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={handleGarminDisconnect}
-                    className="w-full flex justify-center items-center gap-2 py-2 px-4 border border-red-200 dark:border-red-800 shadow-sm text-xs font-bold rounded-xl text-red-600 bg-red-50 hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/30 transition-colors"
-                  >
-                    <XCircle className="h-4 w-4" />
-                    Desconectar Garmin
-                  </button>
+                  <div className="space-y-4">
+                    <GarminWorkoutsSettings />
+                    <button
+                      type="button"
+                      onClick={handleGarminDisconnect}
+                      className="w-full flex justify-center items-center gap-2 py-2 px-4 border border-red-200 dark:border-red-800 shadow-sm text-xs font-bold rounded-xl text-red-600 bg-red-50 hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/30 transition-colors"
+                    >
+                      <XCircle className="h-4 w-4" />
+                      Desconectar Garmin
+                    </button>
+                  </div>
                 )}
               </div>
 

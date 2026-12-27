@@ -197,6 +197,11 @@ CREATE TABLE IF NOT EXISTS public.planned_workouts (
     workout_type VARCHAR(50),  -- ride, run, strength, rest
     duration_min INTEGER,
     tss_planned DOUBLE PRECISION,
+    structure JSONB,
+    garmin_workout_id BIGINT,
+    garmin_schedule_id BIGINT,
+    garmin_sync_status VARCHAR(30) DEFAULT 'PENDING',
+    garmin_sync_error TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 

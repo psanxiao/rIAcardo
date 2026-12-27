@@ -7,6 +7,7 @@ import { formatDistanceKm } from '../utils/format';
 import { Modal, Spinner } from '../components/ui';
 import KpiGrid from '../components/dashboard/KpiGrid';
 import WeeklyComplianceWidget from '../components/dashboard/WeeklyComplianceWidget';
+import WorkoutBlocksPreview from '../components/dashboard/WorkoutBlocksPreview';
 import {
   Activity,
   RefreshCw,
@@ -18,6 +19,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Sparkles,
+  Watch,
+  CheckCircle2,
+  AlertCircle,
   X
 } from 'lucide-react';
 
@@ -40,6 +44,8 @@ const Dashboard = () => {
   const [garminEmail, setGarminEmail] = useState('');
   const [garminPassword, setGarminPassword] = useState('');
   const [connecting, setConnecting] = useState(false);
+  const [syncingPlan, setSyncingPlan] = useState(false);
+  const [pushingWorkoutId, setPushingWorkoutId] = useState(null);
 
   useEffect(() => {
     fetchDashboardData();
@@ -146,6 +152,72 @@ const Dashboard = () => {
       console.error('Stop sync failed', err);
       toast.error('Error al detener la sincronización.');
     }
+  };
+
+  const refreshUpcoming = async () => {
+    try {
+      const res = await api.get('/api/coach/upcoming');
+      setUpcoming(res.data || []);
+    } catch (err) {
+      console.error('Error refreshing upcoming workouts:', err);
+    }
+  };
+
+  const handleSyncPlanToGarmin = async () => {
+    if (!garminStatus.connected || syncingPlan) return;
+    try {
+      setSyncingPlan(true);
+      const res = await api.post('/api/garmin/sync-plan', { force_resync: false });
+      const { synced = 0, failed = 0 } = res.data || {};
+      if (failed > 0 && synced === 0) {
+        toast.error('No se pudieron enviar los entrenamientos a Garmin.');
+      } else if (failed > 0) {
+        toast.success(`${synced} enviados a Garmin (${failed} con error).`);
+      } else if (synced > 0) {
+        toast.success(`${synced} entrenamiento${synced === 1 ? '' : 's'} enviado${synced === 1 ? '' : 's'} a Garmin Connect.`);
+      } else {
+        toast.success('Todos los entrenamientos compatibles ya estaban en Garmin.');
+      }
+      await refreshUpcoming();
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || 'Error al enviar el plan a Garmin.');
+    } finally {
+      setSyncingPlan(false);
+    }
+  };
+
+  const handlePushWorkoutToGarmin = async (workoutId) => {
+    if (!garminStatus.connected || !workoutId) return;
+    try {
+      setPushingWorkoutId(workoutId);
+      await api.post(`/api/garmin/workouts/${workoutId}/push`);
+      toast.success('Entrenamiento enviado a Garmin Connect.');
+      await refreshUpcoming();
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || 'No se pudo enviar a Garmin.');
+      await refreshUpcoming();
+    } finally {
+      setPushingWorkoutId(null);
+    }
+  };
+
+  const handleRemoveWorkoutFromGarmin = async (workoutId) => {
+    if (!garminStatus.connected || !workoutId) return;
+    try {
+      setPushingWorkoutId(workoutId);
+      await api.delete(`/api/garmin/workouts/${workoutId}`);
+      toast.success('Entrenamiento quitado de Garmin Connect.');
+      await refreshUpcoming();
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || 'No se pudo quitar de Garmin.');
+    } finally {
+      setPushingWorkoutId(null);
+    }
+  };
+
+  const isGarminPushable = (w) => {
+    const t = (w?.type || '').toLowerCase();
+    return Boolean(w?.id) && (t === 'ride' || t === 'cycling' || t === 'bike' || t === 'run' || t === 'running' || t === 'trail');
   };
 
   if (loading && !data) {
@@ -268,20 +340,89 @@ const Dashboard = () => {
 
         {/* Upcoming Workouts */}
         <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden flex flex-col text-gray-900 dark:text-white">
-          <div className="p-5 border-b border-gray-100 dark:border-gray-700 flex justify-between items-center bg-indigo-50/30 dark:bg-indigo-900/10">
+          <div className="p-5 border-b border-gray-100 dark:border-gray-700 flex justify-between items-center gap-2 bg-indigo-50/30 dark:bg-indigo-900/10">
             <div className="flex items-center gap-2"><ListTodo className="h-5 w-5 text-indigo-600" /><h2 className="text-lg font-bold">Próximos Entrenamientos</h2></div>
-            <Link to="/coach" className="text-sm text-indigo-600 font-medium hover:underline">Ir al Coach</Link>
+            <div className="flex items-center gap-3">
+              {garminStatus.connected && upcoming.some(isGarminPushable) && (
+                <button
+                  type="button"
+                  onClick={handleSyncPlanToGarmin}
+                  disabled={syncingPlan}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-[#007cc3]/10 text-[#007cc3] dark:text-sky-400 hover:bg-[#007cc3]/20 disabled:opacity-50 transition-colors"
+                >
+                  {syncingPlan ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Watch className="h-3.5 w-3.5" />}
+                  <span>{syncingPlan ? 'Enviando...' : 'Enviar a Garmin'}</span>
+                </button>
+              )}
+              <Link to="/coach" className="text-sm text-indigo-600 font-medium hover:underline">Ir al Coach</Link>
+            </div>
           </div>
           <div className="divide-y divide-gray-100 dark:divide-gray-700 flex-1">
-            {upcoming.length > 0 ? upcoming.map((w, i) => (
-              <div key={i} className="p-4 hover:bg-indigo-50/20 dark:hover:bg-indigo-900/10 transition-colors text-gray-900 dark:text-white">
-                <div className="flex justify-between items-start">
-                  <div className="flex items-center gap-3"><div className="bg-green-50 dark:bg-green-900/20 p-2 rounded-lg text-green-600"><Calendar className="h-5 w-5" /></div><div><h4 className="text-sm font-bold">{w.title}</h4><p className="text-[10px] text-gray-500">{new Date(w.date).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'short' })}</p></div></div>
-                  <div className="text-right text-gray-900 dark:text-white"><div className="flex items-center gap-1 justify-end text-xs font-bold text-gray-700 dark:text-gray-300"><Clock className="h-3 w-3" /> {w.duration} min</div><p className="text-[10px] text-indigo-500 font-bold">{w.tss} TSS Previsto</p></div>
+            {upcoming.length > 0 ? upcoming.map((w, i) => {
+              const pushable = garminStatus.connected && isGarminPushable(w);
+              const isPushing = pushingWorkoutId === w.id;
+              return (
+                <div key={w.id || i} className="p-4 hover:bg-indigo-50/20 dark:hover:bg-indigo-900/10 transition-colors text-gray-900 dark:text-white">
+                  <div className="flex justify-between items-start gap-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="bg-green-50 dark:bg-green-900/20 p-2 rounded-lg text-green-600 shrink-0"><Calendar className="h-5 w-5" /></div>
+                      <div className="min-w-0">
+                        <h4 className="text-sm font-bold truncate">{w.title}</h4>
+                        <p className="text-[10px] text-gray-500">{new Date(w.date).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'short' })}</p>
+                      </div>
+                    </div>
+                    <div className="text-right text-gray-900 dark:text-white shrink-0">
+                      <div className="flex items-center gap-1 justify-end text-xs font-bold text-gray-700 dark:text-gray-300"><Clock className="h-3 w-3" /> {w.duration} min</div>
+                      <p className="text-[10px] text-indigo-500 font-bold">{w.tss} TSS Previsto</p>
+                    </div>
+                  </div>
+                  <p className="mt-2 text-xs text-gray-600 dark:text-gray-400 line-clamp-2 italic">{w.description}</p>
+                  <WorkoutBlocksPreview structure={w.structure} />
+                  {pushable && (
+                    <div className="mt-2.5 flex items-center justify-end gap-2">
+                      {w.garmin_sync_status === 'SYNCED' ? (
+                        <>
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-green-700 dark:text-green-400 bg-green-50 dark:bg-green-900/20 px-2 py-0.5 rounded-full">
+                            <CheckCircle2 className="h-3 w-3" />
+                            En Garmin
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveWorkoutFromGarmin(w.id)}
+                            disabled={isPushing}
+                            title="Quitar del calendario de Garmin Connect"
+                            className="text-[11px] text-gray-400 hover:text-red-500 disabled:opacity-50"
+                          >
+                            Quitar
+                          </button>
+                        </>
+                      ) : w.garmin_sync_status === 'FAILED' ? (
+                        <button
+                          type="button"
+                          onClick={() => handlePushWorkoutToGarmin(w.id)}
+                          disabled={isPushing}
+                          title={w.garmin_sync_error || 'Error al sincronizar con Garmin'}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400 hover:underline disabled:opacity-50"
+                        >
+                          {isPushing ? <RefreshCw className="h-3 w-3 animate-spin" /> : <AlertCircle className="h-3 w-3" />}
+                          {isPushing ? 'Reintentando...' : 'Reintentar Garmin'}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handlePushWorkoutToGarmin(w.id)}
+                          disabled={isPushing}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#007cc3] dark:text-sky-400 hover:underline disabled:opacity-50"
+                        >
+                          {isPushing ? <RefreshCw className="h-3 w-3 animate-spin" /> : <Watch className="h-3 w-3" />}
+                          {isPushing ? 'Enviando...' : 'Enviar a Garmin'}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
-                <p className="mt-2 text-xs text-gray-600 dark:text-gray-400 line-clamp-1 italic">{w.description}</p>
-              </div>
-            )) : <div className="p-12 text-center flex flex-col items-center gap-3"><Brain className="h-8 w-8 text-gray-300" /><p className="text-sm text-gray-400 max-w-[200px]">Pide a la IA que genere tu plan en la pestaña de Coach.</p></div>}
+              );
+            }) : <div className="p-12 text-center flex flex-col items-center gap-3"><Brain className="h-8 w-8 text-gray-300" /><p className="text-sm text-gray-400 max-w-[200px]">Pide a la IA que genere tu plan en la pestaña de Coach.</p></div>}
           </div>
         </div>
       </div>

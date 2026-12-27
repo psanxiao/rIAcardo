@@ -10,6 +10,13 @@ from dotenv import load_dotenv
 from api.dependencies.database import get_db_connection
 from api.services.analysis_service import fetch_user_preferences, get_training_load, get_activity_detail, get_comprehensive_report_data
 from api.services.calendar_service import sync_plan_to_calendar
+from api.services.workout_structure import is_garmin_supported_sport, normalize_workout_structure
+from api.services.garmin_workout_service import (
+    cleanup_garmin_workouts,
+    get_authenticated_garmin_client,
+    is_garmin_workouts_sync_enabled,
+    sync_plan_to_garmin,
+)
 
 load_dotenv()
 
@@ -317,13 +324,26 @@ def _parse_plan(text: str) -> list:
         date = w.get("date") or w.get("day")
         if not date:
             continue
+        wtype = w.get("type", "ride")
+        title = w.get("title") or f"Entreno {wtype}".strip()
+        description = w.get("description", "")
+        duration = w.get("duration") or w.get("duration_min") or 0
+        raw_steps = w.get("steps") if w.get("steps") is not None else w.get("structure")
+        structure = normalize_workout_structure(
+            raw_steps,
+            workout_type=wtype,
+            duration_min=duration,
+            title=title,
+            description=description,
+        )
         workouts.append({
             "date": date,
-            "title": w.get("title") or f"Entreno {w.get('type', '')}".strip(),
-            "description": w.get("description", ""),
-            "type": w.get("type", "ride"),
-            "duration": w.get("duration") or w.get("duration_min") or 0,
+            "title": title,
+            "description": description,
+            "type": wtype,
+            "duration": duration,
             "tss": w.get("tss") or w.get("tss_planned") or 0,
+            "structure": structure,
         })
     return workouts
 
@@ -844,10 +864,17 @@ async def generate_coach_report(conn, user_id: str) -> dict:
             "--- FORMATO DE SALIDA ---\n"
             'Devuelve EXCLUSIVAMENTE un objeto JSON válido con esta forma:\n'
             '{"workouts": [{"date": "YYYY-MM-DD", "title": "texto", "description": "texto", '
-            '"type": "ride|run|strength|rest", "duration": 60, "tss": 50}]}\n'
+            '"type": "ride|run|strength|rest", "duration": 60, "tss": 50, '
+            '"steps": [{"kind": "warmup", "duration_sec": 600, "target": {"metric": "power", "zone": "Z1-Z2"}}, '
+            '{"kind": "repeat", "iterations": 4, "steps": ['
+            '{"kind": "interval", "duration_sec": 240, "target": {"metric": "power", "zone": "Z4"}}, '
+            '{"kind": "recovery", "duration_sec": 180, "target": {"metric": "power", "zone": "Z1"}}]}, '
+            '{"kind": "cooldown", "duration_sec": 600, "target": {"metric": "power", "zone": "Z1"}}]}]}\n'
             "Reglas:\n"
             "- Exactamente 7 objetos, uno por cada fecha indicada (usa esas fechas).\n"
-            "- Si un día no puede entrenar, usa type='rest', duration=0, tss=0.\n"
+            "- Si un día no puede entrenar, usa type='rest', duration=0, tss=0 y omite 'steps'.\n"
+            "- Para type='ride' y type='run', incluye 'steps' estructurados cuya suma coincida aprox. con 'duration' (usa metric='power' para ride y metric='pace' o 'hr' para run; zonas Z1..Z7 en potencia y Z1..Z5 en ritmo/pulso).\n"
+            "- Para type='strength', puedes omitir 'steps'.\n"
             "- Respeta la disponibilidad del atleta y su objetivo.\n"
             "- No añadas texto fuera del JSON."
         )
@@ -860,23 +887,50 @@ async def generate_coach_report(conn, user_id: str) -> dict:
                 ],
                 temperature=0.4,
                 response_format={"type": "json_object"},
-                max_tokens=2048,
+                max_tokens=3200,
             )
             print(f"--- COACH PLAN DEBUG ---\n{plan_text}\n--- END PLAN DEBUG ---")
             workouts = _parse_plan(plan_text)
         except Exception as plan_err:
             print(f"[COACH PLAN ERROR] {plan_err}")
 
-        # 7. Update DB and Calendar
+        # 7. Update DB, Google Calendar and (optionally) Garmin Connect Workouts
+        old_garmin_refs = []
         with conn.cursor() as cursor:
             cursor.execute("INSERT INTO public.coach_reports (user_id, report_markdown) VALUES (%s, %s)", (user_id, report_markdown))
             if workouts:
+                # Capture any previously synced future Garmin workouts before deleting
+                try:
+                    cursor.execute(
+                        "SELECT garmin_workout_id, garmin_schedule_id FROM public.planned_workouts "
+                        "WHERE user_id = %s AND date >= CURRENT_DATE "
+                        "AND (garmin_workout_id IS NOT NULL OR garmin_schedule_id IS NOT NULL)",
+                        (user_id,),
+                    )
+                    old_garmin_refs = list(cursor.fetchall() or [])
+                except Exception:
+                    old_garmin_refs = []
+
                 # Force clean old future plan
                 cursor.execute("DELETE FROM public.planned_workouts WHERE user_id = %s AND date >= CURRENT_DATE", (user_id,))
                 for w in workouts:
+                    structure_json = json.dumps(w["structure"]) if w.get("structure") else None
+                    initial_status = "PENDING" if is_garmin_supported_sport(w.get("type")) else "SKIPPED"
                     cursor.execute(
-                        "INSERT INTO public.planned_workouts (user_id, date, title, description, workout_type, duration_min, tss_planned) VALUES (%s, %s, %s, %s, %s, %s, %s)",
-                        (user_id, w['date'], w['title'], w['description'], w['type'], w['duration'], w['tss'])
+                        "INSERT INTO public.planned_workouts "
+                        "(user_id, date, title, description, workout_type, duration_min, tss_planned, structure, garmin_sync_status) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                        (
+                            user_id,
+                            w['date'],
+                            w['title'],
+                            w['description'],
+                            w['type'],
+                            w['duration'],
+                            w['tss'],
+                            structure_json,
+                            initial_status,
+                        ),
                     )
                 if calendar_id:
                     try:
@@ -885,20 +939,72 @@ async def generate_coach_report(conn, user_id: str) -> dict:
                         print(f"[CALENDAR ERROR] {str(cal_err)}")
 
         conn.commit()
-        return {"status": "ok", "report": report_markdown, "workouts_synced": len(workouts)}
+
+        # Best-effort Garmin Connect workout sync (after commit so failures never lose the report/plan)
+        garmin_sync_result = None
+        if workouts:
+            try:
+                if is_garmin_workouts_sync_enabled(conn, user_id):
+                    garmin_sync_result = sync_plan_to_garmin(
+                        user_id,
+                        old_garmin_refs=old_garmin_refs,
+                        conn=conn,
+                    )
+                elif old_garmin_refs:
+                    client = get_authenticated_garmin_client(conn, user_id)
+                    if client:
+                        cleanup_garmin_workouts(client, old_garmin_refs)
+            except Exception as g_err:
+                print(f"[GARMIN WORKOUT SYNC ERROR] {g_err}")
+
+        result = {"status": "ok", "report": report_markdown, "workouts_synced": len(workouts)}
+        if garmin_sync_result is not None:
+            result["garmin_workouts"] = garmin_sync_result
+        return result
 
     except Exception as e:
         return {"error": f"Error: {str(e)}"}
+
+def _decode_json_field(val):
+    if val is None or isinstance(val, dict):
+        return val
+    if isinstance(val, str):
+        try:
+            return json.loads(val)
+        except Exception:
+            return None
+    return None
+
 
 def get_upcoming_workouts(conn, user_id: str):
     """Fetches planned workouts from today onwards."""
     today = datetime.now().date()
     with conn.cursor() as cursor:
         cursor.execute(
-            "SELECT date, title, description, workout_type, duration_min, tss_planned FROM public.planned_workouts WHERE user_id = %s AND date >= %s ORDER BY date ASC LIMIT 14",
+            "SELECT date, title, description, workout_type, duration_min, tss_planned, "
+            "id, structure, garmin_workout_id, garmin_schedule_id, garmin_sync_status, garmin_sync_error "
+            "FROM public.planned_workouts WHERE user_id = %s AND date >= %s ORDER BY date ASC LIMIT 14",
             (user_id, today)
         )
-        return [{"date": str(r[0]), "title": r[1], "description": r[2], "type": r[3], "duration": r[4], "tss": r[5]} for r in cursor.fetchall()]
+        results = []
+        for r in cursor.fetchall():
+            item = {
+                "date": str(r[0]),
+                "title": r[1],
+                "description": r[2],
+                "type": r[3],
+                "duration": r[4],
+                "tss": r[5],
+            }
+            if len(r) > 6:
+                item["id"] = r[6]
+                item["structure"] = _decode_json_field(r[7])
+                item["garmin_workout_id"] = r[8]
+                item["garmin_schedule_id"] = r[9]
+                item["garmin_sync_status"] = r[10]
+                item["garmin_sync_error"] = r[11]
+            results.append(item)
+        return results
 
 
 def get_weekly_tss_comparison(conn, user_id: str, date_str: str) -> dict:
@@ -973,19 +1079,25 @@ def get_weekly_summary(conn, user_id: str, date_str: str) -> dict:
     planned_by_day = {}
     with conn.cursor() as cursor:
         cursor.execute(
-            "SELECT date, title, description, workout_type, duration_min, tss_planned "
+            "SELECT date, title, description, workout_type, duration_min, tss_planned, "
+            "id, structure, garmin_sync_status "
             "FROM public.planned_workouts WHERE user_id = %s AND date >= %s AND date <= %s "
             "ORDER BY date ASC",
             (user_id, start_of_week, end_of_week)
         )
         for row in cursor.fetchall():
-            planned_by_day.setdefault(str(row[0]), []).append({
+            item = {
                 "title": row[1],
                 "description": row[2],
                 "type": row[3],
                 "duration_min": row[4] or 0,
                 "tss": round(float(row[5] or 0), 1),
-            })
+            }
+            if len(row) > 6:
+                item["id"] = row[6]
+                item["structure"] = _decode_json_field(row[7])
+                item["garmin_sync_status"] = row[8]
+            planned_by_day.setdefault(str(row[0]), []).append(item)
 
     # 2. Actual activities for the week
     activities = get_activities_list(
