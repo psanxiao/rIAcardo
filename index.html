@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>rIAcardo — Análisis de ciclismo, running y fuerza con Coach IA autoalojado</title>
+  <meta name="description" content="Plataforma open source y autoalojable para analizar tus actividades de Garmin Connect: CTL/ATL/TSB, curva MMP, W'bal, GAP, splits por km y planificación semanal con Coach IA." />
+  <meta property="og:title" content="rIAcardo — Análisis deportivo autoalojado con Coach IA" />
+  <meta property="og:description" content="Tus archivos .fit de Garmin Connect analizados en local con métricas fisiológicas abiertas y Coach IA." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="assets/img/hero-dashboard-dark.webp" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <!-- Header -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="#" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+          </svg>
+        </span>
+        <span>rIAcardo</span>
+      </a>
+
+      <nav aria-label="Navegación principal">
+        <ul class="nav-links">
+          <li><a href="#pantallas">Pantallas</a></li>
+          <li><a href="#deportes">Deportes</a></li>
+          <li><a href="#coach">Coach IA</a></li>
+          <li><a href="#formulas">Fórmulas</a></li>
+          <li><a href="#instalar">Instalar</a></li>
+        </ul>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="btn btn-secondary btn-sm" href="https://github.com/psanxiao/rIAcardo/blob/main/README.es.md" target="_blank" rel="noopener">Docs</a>
+        <a class="btn btn-primary btn-sm" href="https://github.com/psanxiao/rIAcardo" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.06 11.06 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+          <span>GitHub</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container">
+        <div class="hero-top">
+          <div>
+            <p class="hero-eyebrow">
+              <span class="signal-dot" aria-hidden="true"></span>
+              <span>Ciclismo · Running · Fuerza · Open Source</span>
+            </p>
+            <h1>Análisis de entrenamiento real, en tu propio servidor.</h1>
+          </div>
+
+          <div class="hero-side">
+            <p class="hero-lead">
+              <strong>rIAcardo</strong> sincroniza tus archivos <code>.fit</code> de Garmin Connect en PostgreSQL, calcula tu carga, potencia y ritmo con fórmulas abiertas y suma un Coach IA que analiza cada salida y planifica tu semana.
+            </p>
+            <div class="hero-cta">
+              <a class="btn btn-primary" href="https://github.com/psanxiao/rIAcardo" target="_blank" rel="noopener">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.06 11.06 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+                <span>Ver en GitHub</span>
+              </a>
+              <a class="btn btn-secondary" href="#pantallas">Explorar pantallas</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Carbon Instrument Showcase Stage -->
+        <div class="hud-stage">
+          <div class="hud-bar">
+            <div class="hud-readouts" aria-label="Lectura de ejemplo del dashboard">
+              <span>CTL <strong>54</strong></span>
+              <span>ATL <strong>73</strong></span>
+              <span>TSB <strong>-19</strong></span>
+              <span>FTP <strong class="sig">285 W (+5)</strong></span>
+              <span>W' <strong>12.4 kJ</strong></span>
+              <span>GAP <strong>4:48 /km</strong></span>
+              <span>PLAN <strong class="sig">102%</strong></span>
+            </div>
+            <div class="hud-switch" role="group" aria-label="Cambiar modo del dashboard">
+              <button type="button" class="hud-btn active" data-hero-mode="dark" aria-pressed="true">Oscuro</button>
+              <button type="button" class="hud-btn" data-hero-mode="light" aria-pressed="false">Claro</button>
+            </div>
+          </div>
+
+          <div class="hud-viewport">
+            <div
+              id="hero-screen"
+              class="hud-screen"
+              data-lightbox-src="assets/img/full-dashboard-dark.webp"
+              data-lightbox-caption="Dashboard principal — Modo oscuro (vista completa)"
+            >
+              <img
+                id="hero-img"
+                src="assets/img/hero-dashboard-dark.webp"
+                alt="Dashboard principal de rIAcardo en modo oscuro mostrando CTL, ATL, TSB, cumplimiento semanal y próximas sesiones"
+                width="1920"
+                height="1320"
+              />
+            </div>
+
+            <div
+              class="hud-mobile-float"
+              data-lightbox-src="assets/img/hero-mobile.webp"
+              data-lightbox-caption="Vista móvil PWA — Modo oscuro"
+              title="Ampliar vista móvil PWA"
+            >
+              <div class="hud-mobile-screen">
+                <img src="assets/img/hero-mobile.webp" alt="Vista móvil PWA de rIAcardo" width="780" height="1688" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 01 · Interactive Screen Explorer -->
+    <section id="pantallas" class="section section-mist">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="kicker">01 · Pantallas</p>
+            <h2>Recorre la aplicación por dentro</h2>
+          </div>
+          <p>
+            Capturas reales sobre datos sintéticos de 14 semanas. Haz clic en cualquier vista para abrirla a pantalla completa y revisar cada gráfico.
+          </p>
+        </div>
+
+        <div class="tab-strip" role="tablist" aria-label="Vistas de rIAcardo">
+          <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="analytics">Analytics</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="cycling">Ciclismo</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="running">Running</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="weekly">Resumen semanal</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="coach">Coach IA</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="calendar">Calendario</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="athlete">Atleta</button>
+        </div>
+
+        <div class="explorer-grid">
+          <div
+            id="explorer-frame"
+            class="frame"
+            data-lightbox-src="assets/img/full-analytics.webp"
+            data-lightbox-caption="Analytics — PMC, volumen, zonas, curva MMP y EF (vista completa)"
+          >
+            <img
+              id="explorer-img"
+              src="assets/img/tab-analytics.webp"
+              alt="Analytics — PMC, volumen, zonas, curva MMP y EF"
+              loading="lazy"
+            />
+          </div>
+
+          <aside class="explorer-copy" aria-live="polite">
+            <div id="explorer-route" class="route-tag">/analytics · 3 meses – 2 años</div>
+            <h3 id="explorer-title">Estado de forma, curva MMP y eficiencia aeróbica</h3>
+            <p id="explorer-desc">
+              Controla tu evolución a medio y largo plazo con el Performance Management Chart (CTL, ATL y TSB), volumen semanal o mensual, distribución por zonas, curva de potencia MMP y tendencia de EF.
+            </p>
+            <ul id="explorer-list" class="spec-list">
+              <li><span>PMC con constantes configurables (42d CTL / 7d ATL).</span></li>
+              <li><span>Curva MMP (1 s – 2 h) comparando período actual frente a récords.</span></li>
+              <li><span>Perfil fisiológico automático y estimación de reserva W'.</span></li>
+              <li><span>Seguimiento de VO2máx estimado y eficiencia aeróbica (EF).</span></li>
+            </ul>
+            <div>
+              <button
+                type="button"
+                id="explorer-zoom"
+                class="btn btn-secondary btn-sm"
+                data-lightbox-src="assets/img/full-analytics.webp"
+                data-lightbox-caption="Analytics — PMC, volumen, zonas, curva MMP y EF (vista completa)"
+              >
+                Ver captura completa ↗
+              </button>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 · Sports Chapters (Clean Unboxed Architecture) -->
+    <section id="deportes" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="kicker">02 · Disciplinas</p>
+            <h2>Métricas específicas para ciclismo, running y fuerza</h2>
+          </div>
+          <p>
+            Cada disciplina tiene su propia vista de actividad, gráficos y prompts del Coach IA. Sin plantillas genéricas.
+          </p>
+        </div>
+
+        <!-- Cycling -->
+        <article class="chapter-block">
+          <div class="chapter-head">
+            <div>
+              <p class="kicker">Ciclismo</p>
+              <h3>Potencia normalizada, W'bal y detección automática de FTP</h3>
+              <p>
+                Analiza intervalos y puertos segundo a segundo con el modelo W'bal de Skiba, conserva tu histórico de FTP por fechas para no distorsionar el TSS pasado y recibe avisos cuando un esfuerzo de 20 minutos sugiere subir tu umbral.
+              </p>
+            </div>
+            <div class="inline-metrics">
+              <div class="inline-metric">
+                <strong>285 W</strong>
+                <span>FTP est. (+5 W)</span>
+              </div>
+              <div class="inline-metric">
+                <strong>12.4 kJ</strong>
+                <span>Reserva W'</span>
+              </div>
+              <div class="inline-metric">
+                <strong>3.84</strong>
+                <span>W/kg relativo</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <figure class="figure-wrap">
+              <div class="frame" data-lightbox-src="assets/img/full-cycling.webp" data-lightbox-caption="Ciclismo — Series 4x4' con Potencia, FC y batería anaeróbica W'bal">
+                <img src="assets/img/spotlight-cycling-wbal.webp" alt="Series de umbral 4x4 minutos con potencia, FC y W'bal" loading="lazy" />
+              </div>
+              <figcaption>
+                <span>Potencia, pulso y descarga de W'bal (4×4' umbral)</span>
+                <span>Ampliar ↗</span>
+              </figcaption>
+            </figure>
+
+            <figure class="figure-wrap">
+              <div class="frame" data-lightbox-src="assets/img/full-analytics.webp" data-lightbox-caption="Curva MMP (1 s – 2 h), perfil de potencia y eficiencia aeróbica">
+                <img src="assets/img/spotlight-mmp.webp" alt="Curva MMP histórica, perfil fisiológico y evolución de EF" loading="lazy" />
+              </div>
+              <figcaption>
+                <span>Curva MMP histórica, perfil de potencia y EF</span>
+                <span>Ampliar ↗</span>
+              </figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <!-- Running & Strength -->
+        <article class="chapter-block">
+          <div class="chapter-head">
+            <div>
+              <p class="kicker">Running &amp; Fuerza</p>
+              <h3>Ritmo ajustado por pendiente (GAP), splits limpios y desacoplamiento</h3>
+              <p>
+                En carrera a pie calcula tu ritmo equivalente en llano (GAP), mide la deriva cardiaca primera vs. segunda mitad y genera splits por kilómetro excluyendo pausas. Para sesiones de gimnasio muestra una vista centrada en pulso, zonas y análisis de fuerza.
+              </p>
+            </div>
+            <div class="inline-metrics">
+              <div class="inline-metric">
+                <strong>2.5 %</strong>
+                <span>Desacoplamiento</span>
+              </div>
+              <div class="inline-metric">
+                <strong>4:48 /km</strong>
+                <span>Ritmo GAP</span>
+              </div>
+              <div class="inline-metric">
+                <strong>1k–20m</strong>
+                <span>Mejores parciales</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <figure class="figure-wrap">
+              <div class="frame" data-lightbox-src="assets/img/full-running.webp" data-lightbox-caption="Running — Desacoplamiento FC, GAP, mejores intervalos y mapa GPS">
+                <img src="assets/img/tab-running.webp" alt="Vista de running con desacoplamiento 2.5%, GAP 4:48/km, mejores esfuerzos y mapa" loading="lazy" />
+              </div>
+              <figcaption>
+                <span>Desacoplamiento, GAP, mejores esfuerzos y mapa GPS</span>
+                <span>Ampliar ↗</span>
+              </figcaption>
+            </figure>
+
+            <figure class="figure-wrap">
+              <div class="frame" data-lightbox-src="assets/img/full-running.webp" data-lightbox-caption="Running — Ritmo, FC, cadencia y splits por kilómetro">
+                <img src="assets/img/spotlight-running-splits.webp" alt="Gráficos de ritmo, pulso, cadencia y splits por kilómetro" loading="lazy" />
+              </div>
+              <figcaption>
+                <span>Ritmo, pulso, cadencia (spm) y splits por kilómetro</span>
+                <span>Ampliar ↗</span>
+              </figcaption>
+            </figure>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 03 · Coach IA (Full-Bleed Carbon Band) -->
+    <section id="coach" class="section section-carbon">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="kicker">03 · Coach IA &amp; Planificación</p>
+            <h2>Un entrenador que revisa tu carga antes de proponer la semana</h2>
+          </div>
+          <p>
+            Impulsado por Groq, lee tus últimas semanas, tus umbrales y tu objetivo para redactar un informe claro, crear el plan de los próximos 7 días y contrastar después cuánto se cumplió.
+          </p>
+        </div>
+
+        <div class="two-col">
+          <figure class="figure-wrap">
+            <div class="frame" data-lightbox-src="assets/img/full-coach.webp" data-lightbox-caption="Coach IA — Informe semanal completo y plan de 7 días">
+              <img src="assets/img/tab-coach.webp" alt="Informe semanal del Coach IA en modo oscuro con historial" loading="lazy" />
+            </div>
+            <figcaption>
+              <span>Informe semanal del Coach IA con historial</span>
+              <span>Ampliar ↗</span>
+            </figcaption>
+          </figure>
+
+          <figure class="figure-wrap">
+            <div class="frame" data-lightbox-src="assets/img/full-weekly.webp" data-lightbox-caption="Resumen semanal — Planificado vs. realizado y reparto multideporte">
+              <img src="assets/img/tab-weekly.webp" alt="Resumen semanal comparando TSS planificado frente a realizado" loading="lazy" />
+            </div>
+            <figcaption>
+              <span>Resumen semanal · 102% en objetivo (Plan vs. Realizado)</span>
+              <span>Ampliar ↗</span>
+            </figcaption>
+          </figure>
+        </div>
+
+        <div class="carbon-notes">
+          <div class="carbon-note">
+            <h4>Planificación automática por usuario</h4>
+            <p>Actívala desde Atleta con cadencia semanal o quincenal y el día que elijas. El servidor genera informe y plan a primera hora y te avisa en la campana.</p>
+          </div>
+          <div class="carbon-note">
+            <h4>Análisis individual en un clic</h4>
+            <p>Además del informe semanal, cada salida de ciclismo, carrera a pie o fuerza puede analizarse de forma individual con prompts propios.</p>
+          </div>
+          <div class="carbon-note">
+            <h4>Sincronización con Google Calendar</h4>
+            <p>Conecta opcionalmente tu Service Account para que las sesiones propuestas aparezcan directamente en tu calendario personal.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 · Open Formulas (Clean Hairline 2x3 Grid) -->
+    <section id="formulas" class="section section-mist">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="kicker">04 · Motor de cálculo</p>
+            <h2>Fórmulas abiertas, sin cajas negras</h2>
+          </div>
+          <p>
+            Cada cálculo vive en <code>core_calculations.py</code>, documentado en el README y cubierto por tests unitarios.
+          </p>
+        </div>
+
+        <div class="hairline-grid">
+          <div class="hairline-cell">
+            <div class="cell-top">
+              <h3>NP, IF y TSS</h3>
+              <span class="cell-ref">Allen &amp; Coggan</span>
+            </div>
+            <p>Potencia normalizada (media móvil de 30 s a la cuarta potencia) y carga ponderada respecto a tu FTP vigente en esa fecha.</p>
+            <div class="cell-formula">TSS = t·(NP / FTP)² / 3600 · 100</div>
+          </div>
+
+          <div class="hairline-cell">
+            <div class="cell-top">
+              <h3>CTL, ATL y TSB</h3>
+              <span class="cell-ref">Banister / Friel</span>
+            </div>
+            <p>Medias móviles exponenciales de 42 días (fitness) y 7 días (fatiga) para seguir la forma y llegar fresco al objetivo.</p>
+            <div class="cell-formula">TSB = CTL(42d) − ATL(7d)</div>
+          </div>
+
+          <div class="hairline-cell">
+            <div class="cell-top">
+              <h3>Batería W'bal</h3>
+              <span class="cell-ref">Skiba (2012)</span>
+            </div>
+            <p>Descarga lineal por encima del FTP y recarga exponencial al bajar de umbral con constante τ dinámica segundo a segundo.</p>
+            <div class="cell-formula">P &gt; FTP → ΔW' = −(P − FTP)·Δt</div>
+          </div>
+
+          <div class="hairline-cell">
+            <div class="cell-top">
+              <h3>Eficiencia (EF) y Deriva</h3>
+              <span class="cell-ref">Coyle (1995)</span>
+            </div>
+            <p>Relación entre potencia normalizada y pulso medio en salidas largas para medir la mejora de tu base aeróbica.</p>
+            <div class="cell-formula">EF = NP / FC_media</div>
+          </div>
+
+          <div class="hairline-cell">
+            <div class="cell-top">
+              <h3>Detección de umbrales</h3>
+              <span class="cell-ref">Ventana 20 min</span>
+            </div>
+            <p>Busca el mejor bloque continuo de 1200 segundos en potencia, FC o ritmo y avisa si supera tus umbrales guardados.</p>
+            <div class="cell-formula">FTP_est = max_20min(P) × 0.95</div>
+          </div>
+
+          <div class="hairline-cell">
+            <div class="cell-top">
+              <h3>Zonas y predicciones</h3>
+              <span class="cell-ref">Coggan · Riegel</span>
+            </div>
+            <p>7 zonas de potencia, 5 de pulso (Friel), potencia crítica (1m–60m) y estimación de marcas desde 5K hasta Maratón.</p>
+            <div class="cell-formula">T₂ = T₁ · (D₂ / D₁)^1.06</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05 · Self-Hosted & Quick Start -->
+    <section id="instalar" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="kicker">05 · Despliegue</p>
+            <h2>Autoalojado en tu máquina en cinco minutos</h2>
+          </div>
+          <p>
+            Pensado para correr en un Mac Mini, un NAS, un servidor doméstico o un VPS, accesible desde el móvil como PWA vía Tailscale.
+          </p>
+        </div>
+
+        <div class="deploy-layout">
+          <div class="deploy-list">
+            <div class="deploy-item">
+              <span class="deploy-idx">01 / PRIVACIDAD</span>
+              <h4>Datos y claves bajo tu control</h4>
+              <p>Las credenciales de Garmin se cifran con Fernet y toda tu telemetría segundo a segundo vive en tu propio PostgreSQL.</p>
+            </div>
+            <div class="deploy-item">
+              <span class="deploy-idx">02 / SERVICIO</span>
+              <h4>Migraciones automáticas</h4>
+              <p>Al arrancar aplica esquema y migraciones pendientes sin intervención. Plantillas incluidas para <code>launchd</code> y <code>systemd</code>.</p>
+            </div>
+            <div class="deploy-item">
+              <span class="deploy-idx">03 / MÓVIL</span>
+              <h4>PWA + tema claro y oscuro</h4>
+              <p>Instalable en iOS y Android con interfaz responsive y cambio instantáneo entre modo claro y oscuro.</p>
+            </div>
+            <div class="deploy-item">
+              <span class="deploy-idx">04 / DEMO</span>
+              <h4>Datos de prueba incluidos</h4>
+              <p>Ejecuta <code>db/seed_demo_data.py</code> para poblar 10+ semanas sintéticas y probar la app sin conectar Garmin.</p>
+            </div>
+          </div>
+
+          <div class="terminal">
+            <div class="terminal-head">
+              <span>Arranque rápido · bash</span>
+              <button type="button" id="copy-quickstart" class="copy-btn">Copiar</button>
+            </div>
+            <pre><code><span class="t-dim"># 1. Clona el repositorio y configura .env</span>
+git clone https://github.com/psanxiao/rIAcardo.git
+cd rIAcardo &amp;&amp; cp .env.example .env
+
+<span class="t-dim"># 2. Levanta PostgreSQL con Docker Compose</span>
+docker compose up -d db
+
+<span class="t-dim"># 3. Backend Python y build del frontend</span>
+python3 -m venv venv &amp;&amp; source venv/bin/activate
+pip install -r requirements.txt
+cd frontend &amp;&amp; npm install --legacy-peer-deps &amp;&amp; npm run build &amp;&amp; cd ..
+
+<span class="t-dim"># 4. Arranca en http://localhost:9000</span>
+<span class="t-sig">./run_service.sh</span></code></pre>
+            <div class="terminal-foot">
+              <span>FastAPI</span>
+              <span>React 19</span>
+              <span>Tailwind</span>
+              <span>PostgreSQL 16</span>
+              <span>Chart.js</span>
+              <span>Leaflet</span>
+              <span>Groq</span>
+              <span>Docker</span>
+              <span>PWA</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="closing-band">
+          <div>
+            <h2>Pruébalo en local o despliega tu propia instancia</h2>
+            <p>Software libre bajo GNU AGPL-3.0, documentación en español e inglés y guía paso a paso para dejarlo como servicio.</p>
+          </div>
+          <div class="closing-actions">
+            <a class="btn btn-light-on-dark" href="https://github.com/psanxiao/rIAcardo" target="_blank" rel="noopener">Abrir en GitHub ↗</a>
+            <a class="btn btn-ghost-dark" href="https://github.com/psanxiao/rIAcardo/blob/main/DEPLOYMENT.md" target="_blank" rel="noopener">Guía de despliegue</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div><strong style="color: var(--ink);">rIAcardo</strong> · © 2026 Pablo Sanxiao · Licencia GNU AGPL-3.0</div>
+      <div class="footer-links">
+        <a href="https://github.com/psanxiao/rIAcardo" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/psanxiao/rIAcardo/blob/main/README.es.md" target="_blank" rel="noopener">README (ES)</a>
+        <a href="https://github.com/psanxiao/rIAcardo/blob/main/README.md" target="_blank" rel="noopener">README (EN)</a>
+        <a href="https://github.com/psanxiao/rIAcardo/blob/main/DEPLOYMENT.md" target="_blank" rel="noopener">Despliegue</a>
+        <a href="https://github.com/psanxiao/rIAcardo/blob/main/LICENSE" target="_blank" rel="noopener">AGPL-3.0</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Lightbox -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="lightbox-caption">
+    <div class="lightbox-bar">
+      <span id="lightbox-caption" class="lightbox-caption">Vista completa</span>
+      <button type="button" id="lightbox-close" class="lightbox-close">Cerrar · ESC</button>
+    </div>
+    <div id="lightbox-body" class="lightbox-body">
+      <img id="lightbox-img" src="" alt="" />
+    </div>
+  </div>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>
