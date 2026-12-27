@@ -1,10 +1,15 @@
-**🌐 [English](README.md) · [Español](README.es.md) · [Web del proyecto y capturas ↗](https://psanxiao.github.io/rIAcardo/)**
+**🌐 [English](README.md) · [Español](README.es.md)**
 
 # rIAcardo — Análisis de Rendimiento Deportivo
 
 [![CI](https://github.com/psanxiao/rIAcardo/actions/workflows/ci.yml/badge.svg)](https://github.com/psanxiao/rIAcardo/actions/workflows/ci.yml)
+[![Web](https://img.shields.io/badge/Web-psanxiao.github.io%2FrIAcardo-0ea5e9)](https://psanxiao.github.io/rIAcardo/)
 
 Plataforma de análisis de rendimiento para ciclismo y running con coach IA (Groq).
+
+> **Mira qué pinta tiene rIAcardo:** visita la web del proyecto con todas las capturas en **https://psanxiao.github.io/rIAcardo/**
+
+[![Dashboard de rIAcardo](https://psanxiao.github.io/rIAcardo/assets/img/hero-dashboard-dark.webp)](https://psanxiao.github.io/rIAcardo/)
 
 ## Instalación Rápida
 
