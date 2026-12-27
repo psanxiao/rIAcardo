@@ -4,7 +4,7 @@
 
 Platform for cycling and running performance analysis with an AI coach (Groq).
 
-**🌐 [English](README.md) · [Español](README.es.md)**
+**🌐 [English](README.md) · [Español](README.es.md) · [Project Showcase & Screenshots ↗](https://psanxiao.github.io/rIAcardo/)**
 
 ## Quick Start
 
