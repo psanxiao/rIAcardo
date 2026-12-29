@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>rIAcardo — Análisis de ciclismo, running y fuerza con Coach IA autoalojado</title>
-  <meta name="description" content="Plataforma open source y autoalojable para analizar tus actividades de Garmin Connect: CTL/ATL/TSB, curva MMP, W'bal, GAP, splits por km y planificación semanal con Coach IA." />
-  <meta property="og:title" content="rIAcardo — Análisis deportivo autoalojado con Coach IA" />
-  <meta property="og:description" content="Tus archivos .fit de Garmin Connect analizados en local con métricas fisiológicas abiertas y Coach IA." />
+  <meta name="description" content="Plataforma open source y autoalojable para analizar tus actividades de Garmin Connect (CTL/ATL/TSB, curva MMP, W'bal, GAP, splits) y enviar entrenamientos estructurados del Coach IA directos a tu reloj o ciclocomputador Garmin." />
+  <meta property="og:title" content="rIAcardo — Análisis deportivo autoalojado con Coach IA y Garmin Workouts" />
+  <meta property="og:description" content="Sincroniza tus .fit de Garmin Connect, analiza métricas fisiológicas abiertas y envía los entrenamientos estructurados del Coach IA directos a tu reloj o Edge." />
   <meta property="og:type" content="website" />
   <meta property="og:image" content="assets/img/hero-dashboard-dark.webp" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
@@ -63,7 +63,7 @@
 
           <div class="hero-side">
             <p class="hero-lead">
-              <strong>rIAcardo</strong> sincroniza tus archivos <code>.fit</code> de Garmin Connect en PostgreSQL, calcula tu carga, potencia y ritmo con fórmulas abiertas y suma un Coach IA que analiza cada salida y planifica tu semana.
+              <strong>rIAcardo</strong> sincroniza tus archivos <code>.fit</code> de Garmin Connect en PostgreSQL, calcula tu carga, potencia y ritmo con fórmulas abiertas y suma un Coach IA que genera planes estructurados y los <strong>envía directos a tu reloj o Edge</strong> para seguirlos durante la sesión.
             </p>
             <div class="hero-cta">
               <a class="btn btn-primary" href="https://github.com/psanxiao/rIAcardo" target="_blank" rel="noopener">
@@ -79,13 +79,13 @@
         <div class="hud-stage">
           <div class="hud-bar">
             <div class="hud-readouts" aria-label="Lectura de ejemplo del dashboard">
-              <span>CTL <strong>54</strong></span>
-              <span>ATL <strong>73</strong></span>
-              <span>TSB <strong>-19</strong></span>
+              <span>CTL <strong>52</strong></span>
+              <span>ATL <strong>68</strong></span>
+              <span>TSB <strong>-16</strong></span>
               <span>FTP <strong class="sig">285 W (+5)</strong></span>
               <span>W' <strong>12.4 kJ</strong></span>
-              <span>GAP <strong>4:48 /km</strong></span>
-              <span>PLAN <strong class="sig">102%</strong></span>
+              <span>PLAN <strong class="sig">103%</strong></span>
+              <span>GARMIN <strong class="sig">SYNC</strong></span>
             </div>
             <div class="hud-switch" role="group" aria-label="Cambiar modo del dashboard">
               <button type="button" class="hud-btn active" data-hero-mode="dark" aria-pressed="true">Oscuro</button>
@@ -143,6 +143,7 @@
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="running">Running</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="weekly">Resumen semanal</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="coach">Coach IA</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="garmin">Envío a Garmin</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="calendar">Calendario</button>
           <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="athlete">Atleta</button>
         </div>
@@ -308,11 +309,11 @@
       <div class="container">
         <div class="section-head">
           <div>
-            <p class="kicker">03 · Coach IA &amp; Planificación</p>
-            <h2>Un entrenador que revisa tu carga antes de proponer la semana</h2>
+            <p class="kicker">03 · Coach IA &amp; Garmin Workouts</p>
+            <h2>Del informe del Coach IA directo a tu reloj o Edge</h2>
           </div>
           <p>
-            Impulsado por Groq, lee tus últimas semanas, tus umbrales y tu objetivo para redactar un informe claro, crear el plan de los próximos 7 días y contrastar después cuánto se cumplió.
+            Impulsado por Groq, revisa tu carga real y genera sesiones estructuradas por bloques e intervalos que se programan en el calendario de <strong>Garmin Connect</strong> (con tus zonas de potencia, ritmo o pulso) y en Google Calendar.
           </p>
         </div>
 
@@ -340,16 +341,20 @@
 
         <div class="carbon-notes">
           <div class="carbon-note">
+            <h4>Entrenamientos guiados en tu Garmin</h4>
+            <p>Sube y programa las sesiones de ciclismo y running con calentamiento, repeticiones y rangos exactos (vatios, ritmo o pulso) en Garmin Connect para seguirlas paso a paso en el reloj o Edge, igual que TrainingPeaks.</p>
+          </div>
+          <div class="carbon-note">
             <h4>Planificación automática por usuario</h4>
-            <p>Actívala desde Atleta con cadencia semanal o quincenal y el día que elijas. El servidor genera informe y plan a primera hora y te avisa en la campana.</p>
+            <p>Actívala desde Atleta con cadencia semanal o quincenal y el día que elijas. El servidor genera informe, bloques visuales y plan, limpia las sesiones sustituidas y te avisa en la campana.</p>
           </div>
           <div class="carbon-note">
             <h4>Análisis individual en un clic</h4>
-            <p>Además del informe semanal, cada salida de ciclismo, carrera a pie o fuerza puede analizarse de forma individual con prompts propios.</p>
+            <p>Además del informe semanal, cada salida de ciclismo, carrera a pie o fuerza puede analizarse de forma individual con prompts adaptados a su disciplina.</p>
           </div>
           <div class="carbon-note">
             <h4>Sincronización con Google Calendar</h4>
-            <p>Conecta opcionalmente tu Service Account para que las sesiones propuestas aparezcan directamente en tu calendario personal.</p>
+            <p>Conecta opcionalmente tu Service Account para que las sesiones propuestas aparezcan también en tu agenda personal junto al resto de tu semana.</p>
           </div>
         </div>
       </div>
