@@ -4,6 +4,31 @@ import { Toaster } from 'react-hot-toast'
 import './index.css'
 import App from './App.jsx'
 
+// Auto-recover once when a lazy-loaded JS chunk 404s after a new deployment
+const reloadOnStaleChunk = () => {
+  const key = 'riacardo:chunk-reload-ts'
+  const last = Number(sessionStorage.getItem(key) || 0)
+  if (Date.now() - last > 15000) {
+    sessionStorage.setItem(key, String(Date.now()))
+    window.location.reload()
+  }
+}
+
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault()
+  reloadOnStaleChunk()
+})
+
+window.addEventListener('unhandledrejection', (event) => {
+  const msg = String(event?.reason?.message || event?.reason || '')
+  if (
+    msg.includes('Failed to fetch dynamically imported module') ||
+    msg.includes('Importing a module script failed')
+  ) {
+    reloadOnStaleChunk()
+  }
+})
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <App />

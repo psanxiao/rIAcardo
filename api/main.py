@@ -76,12 +76,19 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+_NO_CACHE_HEADERS = {
+    "Cache-Control": "no-cache, no-store, must-revalidate",
+    "Pragma": "no-cache",
+}
+_NO_CACHE_FILES = {"index.html", "sw.js", "registerSW.js", "manifest.webmanifest"}
+
+
 @app.get("/")
 def read_root():
     # In production (dist/ served), return the SPA index.html
     dist_index = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "dist", "index.html")
     if os.path.exists(dist_index):
-        return FileResponse(dist_index)
+        return FileResponse(dist_index, headers=_NO_CACHE_HEADERS)
     return {"status": "ok", "message": "Welcome to rIAcardo API — run `npm run build` and restart to serve the frontend"}
 
 
@@ -112,6 +119,7 @@ if os.path.isdir(_dist_dir):
         candidate = os.path.normpath(os.path.join(_dist_dir, full_path))
         if candidate.startswith(_dist_dir + os.sep) and os.path.isfile(candidate):
             ext = os.path.splitext(candidate)[1].lower()
-            return FileResponse(candidate, media_type=_MIME_OVERRIDES.get(ext))
+            headers = _NO_CACHE_HEADERS if os.path.basename(candidate) in _NO_CACHE_FILES else None
+            return FileResponse(candidate, media_type=_MIME_OVERRIDES.get(ext), headers=headers)
 
-        return FileResponse(_dist_index)
+        return FileResponse(_dist_index, headers=_NO_CACHE_HEADERS)
