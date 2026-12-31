@@ -26,11 +26,14 @@ GROQ_FALLBACK_MODELS = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-o
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 PROMPTS_DIR = "prompts"
 COACH_PERSONA_PROMPT = f"{PROMPTS_DIR}/coach_persona.md"
+COACH_WEEKLY_PERSONA_PROMPT = f"{PROMPTS_DIR}/coach_weekly_persona.md"
 GLOBAL_REPORT_PROMPT = f"{PROMPTS_DIR}/global_report.md"
 ACTIVITY_CYCLING_PROMPT = f"{PROMPTS_DIR}/activity_cycling.md"
 ACTIVITY_RUNNING_PROMPT = f"{PROMPTS_DIR}/activity_running.md"
 ACTIVITY_STRENGTH_PROMPT = f"{PROMPTS_DIR}/activity_strength.md"
 DATABASE_SCHEMA = "public"
+
+_SPANISH_WEEKDAYS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 
 _REDUNDANT_ENRICHED_KEYS = {
     "avg_cadence_rpm",
@@ -50,7 +53,7 @@ _REDUNDANT_ENRICHED_KEYS = {
 
 
 def _load_coach_persona() -> str:
-    """Loads the shared coach persona/skill instructions for system prompts."""
+    """Loads the coach persona/skill instructions for single-activity analysis."""
     try:
         with open(COACH_PERSONA_PROMPT, "r", encoding="utf-8") as f:
             content = f.read().strip()
@@ -62,6 +65,21 @@ def _load_coach_persona() -> str:
         "Eres rIAcardo, entrenador de alto rendimiento en ciclismo y carrera. "
         "Tu estilo es técnico-analítico, conciso, directo y sin relleno. "
         "Habla siempre en español de España."
+    )
+
+
+def _load_weekly_coach_persona() -> str:
+    """Loads the weekly coach persona instructions for global report generation."""
+    try:
+        with open(COACH_WEEKLY_PERSONA_PROMPT, "r", encoding="utf-8") as f:
+            content = f.read().strip()
+            if content:
+                return content
+    except Exception:
+        pass
+    return (
+        "Eres rIAcardo, entrenador personal de ciclismo, carrera y fuerza. "
+        "Habla siempre de tú en español de España, con criterio técnico, directo y sin relleno."
     )
 
 
@@ -269,13 +287,24 @@ def _get_planned_workout_for_date(conn, user_id: str, start_time) -> dict | None
 
 
 def _prune_empty(value):
-    """Recursively drops None and empty dict/list values to keep prompts compact."""
+    """Recursively drops None and empty dict/list/array values to keep prompts compact."""
+    if isinstance(value, np.ndarray):
+        value = value.tolist()
+    elif isinstance(value, np.generic):
+        return value.item()
+
     if isinstance(value, dict):
         cleaned = {k: _prune_empty(v) for k, v in value.items()}
-        return {k: v for k, v in cleaned.items() if v is not None and v != {} and v != []}
+        return {
+            k: v for k, v in cleaned.items()
+            if v is not None and not (isinstance(v, (dict, list)) and len(v) == 0)
+        }
     if isinstance(value, list):
         cleaned = [_prune_empty(v) for v in value]
-        return [v for v in cleaned if v is not None and v != {} and v != []]
+        return [
+            v for v in cleaned
+            if v is not None and not (isinstance(v, (dict, list)) and len(v) == 0)
+        ]
     return value
 
 
@@ -767,10 +796,139 @@ def _compact_report_data(d: dict) -> dict:
     return result
 
 
+def _get_last_7_days_plan_vs_actual(conn, user_id: str, end_date=None) -> dict | None:
+    """
+    Returns a compact day-by-day comparison of planned workouts vs. actual
+    activities over the rolling 7-day window ending on `end_date` (default: today).
+    Best-effort: returns None if the DB query fails.
+    """
+    from datetime import timedelta
+    from api.services.analysis_service import get_activities_list
+
+    target_end = end_date or datetime.now().date()
+    start_date = target_end - timedelta(days=6)
+
+    planned_by_day = {}
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                f"SELECT date, title, workout_type, duration_min, tss_planned "
+                f"FROM {DATABASE_SCHEMA}.planned_workouts "
+                f"WHERE user_id = %s AND date >= %s AND date <= %s ORDER BY date ASC",
+                (user_id, start_date, target_end),
+            )
+            for row in cursor.fetchall() or []:
+                if not isinstance(row, (tuple, list)) or len(row) < 5 or row[0] is None:
+                    continue
+                day_key = str(row[0])[:10]
+                planned_by_day.setdefault(day_key, []).append({
+                    "title": str(row[1] or ""),
+                    "type": str(row[2] or ""),
+                    "duration_min": int(round(float(row[3] or 0))),
+                    "tss": int(round(float(row[4] or 0))),
+                })
+    except Exception as e:
+        print(f"[COACH WARNING] last_7_days planned query failed: {e}")
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        return None
+
+    actual_by_day = {}
+    try:
+        activities = get_activities_list(
+            conn,
+            user_id,
+            datetime.combine(start_date, datetime.min.time()),
+            datetime.combine(target_end, datetime.max.time()),
+        ) or []
+        for a in activities:
+            if not isinstance(a, dict) or not a.get("date"):
+                continue
+            actual_by_day.setdefault(str(a["date"])[:10], []).append(a)
+    except Exception as e:
+        print(f"[COACH WARNING] last_7_days activities query failed: {e}")
+        return None
+
+    days = []
+    planned_tss_total = 0.0
+    actual_tss_total = 0.0
+    total_duration_min = 0.0
+    for i in range(7):
+        d = start_date + timedelta(days=i)
+        key = str(d)
+        planned = planned_by_day.get(key, [])
+        actual = sorted(actual_by_day.get(key, []), key=lambda x: x.get("start_time") or "")
+        p_tss = sum(float(w.get("tss") or 0) for w in planned)
+        a_tss = sum(float(a.get("tss") or 0) for a in actual)
+        planned_tss_total += p_tss
+        actual_tss_total += a_tss
+        total_duration_min += sum(float(a.get("duration_min") or 0) for a in actual)
+
+        day_entry = {
+            "date": key,
+            "weekday": _SPANISH_WEEKDAYS[d.weekday()],
+            "status": _weekly_day_status(bool(planned), p_tss, bool(actual), a_tss),
+        }
+        if planned:
+            day_entry["planned"] = planned
+        if actual:
+            day_entry["actual"] = [
+                _prune_empty({
+                    "sport": a.get("sport"),
+                    "duration_min": int(round(float(a.get("duration_min") or 0))),
+                    "distance_km": round(float(a.get("distance_km") or 0), 1) or None,
+                    "tss": int(round(float(a.get("tss") or 0))),
+                    "avg_hr": int(round(float(a["avg_hr"]))) if a.get("avg_hr") else None,
+                })
+                for a in actual
+            ]
+        days.append(day_entry)
+
+    result = {
+        "start_date": str(start_date),
+        "end_date": str(target_end),
+        "planned_tss": int(round(planned_tss_total)),
+        "actual_tss": int(round(actual_tss_total)),
+        "total_duration_min": int(round(total_duration_min)),
+        "days": days,
+    }
+    if planned_tss_total > 0:
+        result["compliance_pct"] = round(actual_tss_total / planned_tss_total * 100)
+    return result
+
+
+def _compact_next_7_days_plan(workouts: list) -> list:
+    """Builds a compact summary of the newly generated 7-day plan for the report prompt."""
+    out = []
+    for w in workouts or []:
+        date_str = str(w.get("date") or "")[:10]
+        weekday = ""
+        try:
+            weekday = _SPANISH_WEEKDAYS[datetime.strptime(date_str, "%Y-%m-%d").weekday()]
+        except Exception:
+            pass
+        entry = {
+            "date": date_str,
+            "weekday": weekday,
+            "title": w.get("title") or "",
+            "type": w.get("type") or "",
+            "duration_min": int(round(float(w.get("duration") or 0))),
+            "tss": int(round(float(w.get("tss") or 0))),
+        }
+        desc = (w.get("description") or "").strip()
+        if desc:
+            entry["description"] = desc[:90]
+        out.append(entry)
+    return out
+
+
 async def generate_coach_report(conn, user_id: str) -> dict:
     """
-    Generates an AI coach report using Groq.
-    Forces strict adherence to availability and refreshes both DB and Calendar.
+    Generates a 7-day structured plan and an AI coach weekly report using Groq.
+    Chains Plan -> Report so the narrative review and table always match the
+    exact workouts persisted to the DB, Google Calendar and Garmin Connect.
     """
     api_key = os.getenv("GROQ_API_KEY", GROQ_API_KEY)
     if not api_key:
@@ -780,12 +938,12 @@ async def generate_coach_report(conn, user_id: str) -> dict:
     prefs = fetch_user_preferences(conn, user_id)
     athlete_context = prefs.get('athlete_context', '')
     athlete_goal = prefs.get('athlete_goal', '')
-    
+
     with conn.cursor() as cursor:
         cursor.execute("SELECT google_calendar_id FROM public.users WHERE user_id = %s", (user_id,))
         calendar_id = cursor.fetchone()[0]
-    
-    # 2. Fetch Comprehensive Performance Data
+
+    # 2. Fetch Comprehensive Performance Data + rolling 7-day plan vs. actual
     try:
         from api.services.analysis_service import get_comprehensive_report_data
         report_data_json = get_comprehensive_report_data(conn, user_id, months=6)
@@ -800,65 +958,43 @@ async def generate_coach_report(conn, user_id: str) -> dict:
     with open(GLOBAL_REPORT_PROMPT, "r", encoding="utf-8") as f:
         agent_instructions = f.read()
 
-    # 4. Construct Enhanced Prompt with FULL DATA
+    # 4. Dates & rolling 7-day plan vs. actual context
     from datetime import timedelta
     today = datetime.now()
+    today_label = f"{today.strftime('%Y-%m-%d')} ({_SPANISH_WEEKDAYS[today.weekday()]})"
     dates_map = ""
     for i in range(1, 8):
         d = today + timedelta(days=i)
-        dates_map += f"- {d.strftime('%Y-%m-%d')} ({d.strftime('%A')})\n"
-    
-    prompt = (
-        f"{agent_instructions}\n\n"
-        "--- DATOS DE RENDIMIENTO (JSON) ---\n"
-        f"{json.dumps(report_data_json, indent=2)}\n\n"
-        "--- PRIORIDADES CRÍTICAS ---\n"
-        f"1. OBJETIVO: {athlete_goal}\n"
-        f"2. CONSTRICCIONES: {athlete_context}\n"
-        f"3. UMBRALES ACTUALES: {json.dumps(report_data_json.get('thresholds', {}), ensure_ascii=False)}\n"
-        f"4. FECHA DE HOY: {today.strftime('%Y-%m-%d (%A)')}\n"
-        "5. FECHAS OBJETIVO (7 días):\n"
-        f"{dates_map}\n\n"
-        "--- FORMATO ---\n"
-        "- Redacta SOLO el informe narrativo en Markdown, sé conciso (máximo ~700 palabras).\n"
-        "- Sigue las secciones de las instrucciones pero sin tablas largas ni repetir datos.\n"
-        "- Termina siempre el informe (no lo dejes a medias).\n"
-        "- NO incluyas bloques JSON ni la etiqueta <PLAN_UPDATE> (el plan se genera aparte).\n"
-    )
+        dates_map += f"- {d.strftime('%Y-%m-%d')} ({_SPANISH_WEEKDAYS[d.weekday()]})\n"
 
-    # 5. Call Groq
-    coach_persona = _load_coach_persona()
+    last_7_days = _get_last_7_days_plan_vs_actual(conn, user_id, today.date())
+    if last_7_days:
+        report_data_json["last_7_days"] = last_7_days
+
     try:
-        full_text = await _call_groq(
-            messages=[
-                {
-                    "role": "system",
-                    "content": coach_persona
-                },
-                {"role": "user", "content": prompt}
-            ],
-            temperature=0.5,
-            max_tokens=3000
-        )
-        print(f"--- COACH DEBUG ---\n{full_text}\n--- END DEBUG ---")
-
-        # 6. Clean the narrative report (remove any accidental plan/JSON block)
-        clean_pattern = re.compile(r'<PLAN_UPDATE>.*?</PLAN_UPDATE>', re.DOTALL | re.IGNORECASE)
-        report_markdown = clean_pattern.sub('', full_text).strip()
-        report_markdown = re.sub(r'```json.*?```', '', report_markdown, flags=re.DOTALL).strip()
-
-        # 6b. Generate the 7-day plan in a dedicated JSON call so it can never be
-        #     truncated by a long narrative report. Best-effort: if it fails, the
-        #     report is still saved.
-        load = report_data_json.get('training_load', {})
-        plan_prompt = (
+        # 5a. Generate the 7-day structured plan FIRST so the narrative report
+        #     can explain and tabulate the exact workouts saved to DB/Calendar/Garmin.
+        load = report_data_json.get('training_load', {}) or {}
+        load_balance = report_data_json.get('load_balance') or {}
+        plan_context_blocks = [
             "Eres un entrenador deportivo de élite. Diseña el plan de entrenamiento "
-            "de los próximos 7 días para este atleta.\n\n"
-            f"--- OBJETIVO ---\n{athlete_goal}\n\n"
-            f"--- DISPONIBILIDAD Y CONTEXTO ---\n{athlete_context}\n\n"
+            "de los próximos 7 días para este atleta.\n",
+            f"--- OBJETIVO ---\n{athlete_goal}\n",
+            f"--- DISPONIBILIDAD Y CONTEXTO ---\n{athlete_context}\n",
             "--- ESTADO ACTUAL ---\n"
             f"CTL {load.get('current_ctl')}, ATL {load.get('current_atl')}, TSB {load.get('current_tsb')}; "
-            f"últimos 7 días: {load.get('last_7_days_tss')} TSS en {load.get('last_7_days_time_min')} min.\n\n"
+            f"últimos 7 días: {load.get('last_7_days_tss')} TSS en {load.get('last_7_days_time_min')} min; "
+            f"balance: {json.dumps(load_balance, ensure_ascii=False)}.\n",
+            "--- UMBRALES Y DEPORTES ---\n"
+            f"Umbrales: {json.dumps(report_data_json.get('thresholds', {}), ensure_ascii=False)}\n"
+            f"Reparto por deporte: {json.dumps(report_data_json.get('sport_breakdown', {}), ensure_ascii=False)}\n",
+        ]
+        if last_7_days:
+            plan_context_blocks.append(
+                "--- ÚLTIMOS 7 DÍAS (PLAN VS. REAL) ---\n"
+                f"{json.dumps(last_7_days, ensure_ascii=False)}\n"
+            )
+        plan_context_blocks.append(
             "--- FECHAS (7 días, una por día) ---\n"
             f"{dates_map}\n"
             "--- FORMATO DE SALIDA ---\n"
@@ -875,9 +1011,11 @@ async def generate_coach_report(conn, user_id: str) -> dict:
             "- Si un día no puede entrenar, usa type='rest', duration=0, tss=0 y omite 'steps'.\n"
             "- Para type='ride' y type='run', incluye 'steps' estructurados cuya suma coincida aprox. con 'duration' (usa metric='power' para ride y metric='pace' o 'hr' para run; zonas Z1..Z7 en potencia y Z1..Z5 en ritmo/pulso).\n"
             "- Para type='strength', puedes omitir 'steps'.\n"
-            "- Respeta la disponibilidad del atleta y su objetivo.\n"
+            "- Respeta la disponibilidad del atleta, su fatiga reciente (TSB y últimos 7 días) y su objetivo.\n"
             "- No añadas texto fuera del JSON."
         )
+        plan_prompt = "\n".join(plan_context_blocks)
+
         workouts = []
         try:
             plan_text = await _call_groq(
@@ -893,6 +1031,55 @@ async def generate_coach_report(conn, user_id: str) -> dict:
             workouts = _parse_plan(plan_text)
         except Exception as plan_err:
             print(f"[COACH PLAN ERROR] {plan_err}")
+
+        # 5b. Generate the narrative weekly report using the newly created 7-day plan
+        report_payload = dict(report_data_json)
+        if last_7_days:
+            # Avoid duplicating recent session/daily-TSS lists already covered by last_7_days
+            report_payload.pop("recent_activities", None)
+            tl_compact = dict(report_payload.get("training_load") or {})
+            tl_compact.pop("dates_last_14", None)
+            tl_compact.pop("daily_tss_last_14", None)
+            report_payload["training_load"] = tl_compact
+        if isinstance(report_payload.get("intensity_distribution"), dict):
+            report_payload["intensity_distribution"] = {
+                k: _compact_zones(v) for k, v in report_payload["intensity_distribution"].items()
+            }
+        if workouts:
+            report_payload["next_7_days_plan"] = _compact_next_7_days_plan(workouts)
+
+        prompt = (
+            f"{agent_instructions}\n\n"
+            "--- DATOS DE RENDIMIENTO Y PLAN (JSON) ---\n"
+            f"{json.dumps(_prune_empty(report_payload), ensure_ascii=False, separators=(',', ':'), default=str)}\n\n"
+            "--- CONTEXTO DEL ATLETA ---\n"
+            f"1. OBJETIVO: {athlete_goal}\n"
+            f"2. DISPONIBILIDAD Y CONTEXTO: {athlete_context}\n"
+            f"3. FECHA DE HOY: {today_label}\n"
+            "4. FECHAS DEL PLAN (próximos 7 días):\n"
+            f"{dates_map}\n"
+            "--- FORMATO ---\n"
+            "- Redacta SOLO la revisión semanal en Markdown siguiendo la estructura híbrida (~400–500 palabras).\n"
+            "- Si existe `next_7_days_plan` en el JSON, la tabla final debe coincidir exactamente con sus fechas, sesiones, duraciones y TSS.\n"
+            "- Termina siempre el informe completo.\n"
+            "- NO incluyas bloques JSON ni la etiqueta <PLAN_UPDATE>.\n"
+        )
+
+        coach_persona = _load_weekly_coach_persona()
+        full_text = await _call_groq(
+            messages=[
+                {"role": "system", "content": coach_persona},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.5,
+            max_tokens=2000,
+        )
+        print(f"--- COACH DEBUG ---\n{full_text}\n--- END DEBUG ---")
+
+        # 6. Clean the narrative report (remove any accidental plan/JSON block)
+        clean_pattern = re.compile(r'<PLAN_UPDATE>.*?</PLAN_UPDATE>', re.DOTALL | re.IGNORECASE)
+        report_markdown = clean_pattern.sub('', full_text).strip()
+        report_markdown = re.sub(r'```json.*?```', '', report_markdown, flags=re.DOTALL).strip()
 
         # 7. Update DB, Google Calendar and (optionally) Garmin Connect Workouts
         old_garmin_refs = []
@@ -963,6 +1150,8 @@ async def generate_coach_report(conn, user_id: str) -> dict:
         return result
 
     except Exception as e:
+        import traceback
+        traceback.print_exc()
         return {"error": f"Error: {str(e)}"}
 
 def _decode_json_field(val):

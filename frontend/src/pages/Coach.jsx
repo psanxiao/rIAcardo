@@ -35,7 +35,37 @@ const Coach = () => {
       </li>
     ),
     strong: ({ children }) => <strong className="font-bold text-gray-900 dark:text-white">{children}</strong>,
-    blockquote: ({ children }) => <div className="my-8 p-6 bg-indigo-50 dark:bg-indigo-900/20 rounded-2xl border-l-4 border-indigo-600 text-indigo-900 dark:text-indigo-300 italic">{children}</div>
+    blockquote: ({ children }) => (
+      <div className="my-6 p-5 sm:p-6 bg-indigo-50/70 dark:bg-indigo-900/20 rounded-2xl border border-indigo-100 dark:border-indigo-800/60 border-l-4 border-l-indigo-600 text-gray-800 dark:text-gray-200 not-italic [&>p]:text-sm [&>p]:mb-3 [&>p:last-child]:mb-0 [&>p]:text-indigo-950 dark:[&>p]:text-indigo-100 [&>ul]:mb-0 [&>ul]:space-y-2">
+        {children}
+      </div>
+    ),
+    table: ({ children }) => (
+      <div className="my-6 overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-700/80 shadow-sm not-prose">
+        <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700 text-sm">
+          {children}
+        </table>
+      </div>
+    ),
+    thead: ({ children }) => <thead className="bg-gray-50 dark:bg-gray-800/80">{children}</thead>,
+    tbody: ({ children }) => <tbody className="divide-y divide-gray-100 dark:divide-gray-800 bg-white dark:bg-gray-900">{children}</tbody>,
+    tr: ({ children }) => <tr className="hover:bg-gray-50/70 dark:hover:bg-gray-800/40 transition-colors">{children}</tr>,
+    th: ({ children, style }) => (
+      <th
+        style={style}
+        className="px-3.5 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 whitespace-nowrap"
+      >
+        {children}
+      </th>
+    ),
+    td: ({ children, style }) => (
+      <td
+        style={style}
+        className="px-3.5 py-2.5 text-xs sm:text-sm text-gray-700 dark:text-gray-300 align-top first:whitespace-nowrap first:font-semibold first:text-gray-900 dark:first:text-white"
+      >
+        {children}
+      </td>
+    ),
   };
 
   const fetchData = async () => {

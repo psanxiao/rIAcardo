@@ -465,3 +465,198 @@ class TestCoachHelpersAndPayload:
         assert stats["vigorous_intensity_min"] == 19
         assert "power" not in payload["zone_distribution"]
         assert "ftp" not in payload["athlete_context"]
+
+
+class TestWeeklyReportChain:
+    """Tests for the Plan -> Report chained weekly coach flow and 7-day plan vs. actual context."""
+
+    def test_load_weekly_coach_persona_reads_file(self):
+        from api.services.coach_service import _load_weekly_coach_persona
+        persona = _load_weekly_coach_persona()
+        assert "rIAcardo" in persona
+        assert "next_7_days_plan" in persona
+        assert "180–250 palabras" not in persona
+
+    def test_prune_empty_handles_numpy_arrays_and_scalars(self):
+        import numpy as np
+        from api.services.coach_service import _prune_empty
+        cleaned = _prune_empty({
+            "empty_arr": np.array([]),
+            "filled_arr": np.array([1, 2]),
+            "scalar": np.float64(42.5),
+            "empty_dict": {},
+            "none_val": None,
+        })
+        assert cleaned == {"filled_arr": [1, 2], "scalar": 42.5}
+        assert json.dumps(cleaned) == '{"filled_arr": [1, 2], "scalar": 42.5}'
+
+    @patch("api.services.analysis_service.get_activities_list")
+    def test_get_last_7_days_plan_vs_actual_builds_daily_comparison(self, mock_get_activities):
+        from datetime import date
+        from api.services.coach_service import _get_last_7_days_plan_vs_actual
+
+        mock_cursor = MagicMock()
+        mock_cursor.fetchall.return_value = [
+            (date(2026, 12, 24), "Series Umbral Z4", "ride", 75, 85),
+            (date(2026, 12, 26), "Rodaje Z2", "run", 50, 45),
+        ]
+        mock_conn = MagicMock()
+        mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
+
+        mock_get_activities.return_value = [
+            {"date": "2026-12-24", "sport": "cycling", "duration_min": 78, "distance_km": 38.2, "tss": 88, "avg_hr": 152, "start_time": "2026-12-24T08:00:00"},
+            {"date": "2026-12-28", "sport": "running", "duration_min": 42, "distance_km": 8.5, "tss": 40, "avg_hr": 144, "start_time": "2026-12-28T09:00:00"},
+        ]
+
+        res = _get_last_7_days_plan_vs_actual(mock_conn, "u1", end_date=date(2026, 12, 29))
+        assert res["start_date"] == "2026-12-23"
+        assert res["end_date"] == "2026-12-29"
+        assert res["planned_tss"] == 130
+        assert res["actual_tss"] == 128
+        assert res["compliance_pct"] == 98
+        assert len(res["days"]) == 7
+
+        by_date = {d["date"]: d for d in res["days"]}
+        assert by_date["2026-12-24"]["status"] == "completed"
+        assert by_date["2026-12-26"]["status"] == "missed"
+        assert by_date["2026-12-28"]["status"] == "extra"
+        assert by_date["2026-12-29"]["status"] == "rest"
+
+    @patch("api.services.coach_service._get_last_7_days_plan_vs_actual")
+    @patch("api.services.coach_service._call_groq", new_callable=AsyncMock)
+    @patch("api.services.coach_service.fetch_user_preferences")
+    @patch("api.services.analysis_service.get_comprehensive_report_data")
+    def test_generate_report_chains_plan_before_report(
+        self, mock_get_comprehensive, mock_fetch_prefs, mock_call_groq, mock_last_7, monkeypatch
+    ):
+        import uuid
+        from api.services.coach_service import generate_coach_report
+
+        monkeypatch.setenv("GROQ_API_KEY", "test-key")
+        mock_fetch_prefs.return_value = {
+            "athlete_context": "Disponible martes, jueves y fin de semana",
+            "athlete_goal": "Gran Fondo en junio",
+        }
+        mock_get_comprehensive.return_value = {
+            "training_load": {"current_ctl": 54, "current_atl": 68, "current_tsb": -14, "last_7_days_tss": 395, "last_7_days_time_min": 460},
+            "mmp_curve": {"mmp_curve": {}, "ftp": 285},
+            "efficiency_factor": {"dates": ["2026-12-20"], "values": [1.45]},
+            "vo2max_history": {"current": 54.0},
+            "volume": {"labels": ["S51"], "tss": [395], "hours": [7.7]},
+            "intensity_distribution": {"power": {"Z2": {"pct": 65}}},
+            "recent_activities": [],
+            "sport_breakdown": {"cycling": {"sessions": 3, "tss": 290}, "running": {"sessions": 2, "tss": 105}},
+            "load_balance": {"rest_days_last_28": 4, "weekly_monotony": 1.8},
+            "thresholds": {"ftp_current": 285, "lthr": 168, "threshold_pace_ms": 3.8},
+            "compliance": [],
+        }
+        mock_last_7.return_value = {
+            "start_date": "2026-12-23",
+            "end_date": "2026-12-29",
+            "planned_tss": 430,
+            "actual_tss": 395,
+            "compliance_pct": 92,
+            "total_duration_min": 460,
+            "days": [{"date": "2026-12-24", "weekday": "jueves", "status": "completed"}],
+        }
+
+        plan_json = json.dumps({
+            "workouts": [
+                {
+                    "date": "2026-12-30",
+                    "title": "Descanso",
+                    "description": "Recuperación total",
+                    "type": "rest",
+                    "duration": 0,
+                    "tss": 0,
+                },
+                {
+                    "date": "2026-12-31",
+                    "title": "4x4 Umbral Z4",
+                    "description": "Bloques en Z4 cerca del FTP",
+                    "type": "ride",
+                    "duration": 75,
+                    "tss": 85,
+                    "steps": [
+                        {"kind": "warmup", "duration_sec": 900, "target": {"metric": "power", "zone": "Z2"}},
+                        {"kind": "repeat", "iterations": 4, "steps": [
+                            {"kind": "interval", "duration_sec": 240, "target": {"metric": "power", "zone": "Z4"}},
+                            {"kind": "recovery", "duration_sec": 180, "target": {"metric": "power", "zone": "Z1"}},
+                        ]},
+                        {"kind": "cooldown", "duration_sec": 600, "target": {"metric": "power", "zone": "Z1"}},
+                    ],
+                },
+            ]
+        })
+        report_md = "# Semana sólida de base\n\n> **Estado:** CTL 54 · TSB -14\n\n## Tu plan para los próximos 7 días\n\n| Día | Sesión | Duración | TSS | Objetivo |\n|---|---|---:|---:|---|\n| Mar 31 | 4x4 Umbral Z4 | 75 min | 85 | Estímulo FTP |"
+        mock_call_groq.side_effect = [plan_json, report_md]
+
+        mock_cursor = MagicMock()
+        mock_cursor.fetchone.return_value = [None]
+        mock_cursor.fetchall.return_value = []
+        mock_conn = MagicMock()
+        mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
+
+        with patch("api.services.coach_service.is_garmin_workouts_sync_enabled", return_value=False):
+            result = asyncio.run(generate_coach_report(mock_conn, str(uuid.uuid4())))
+
+        assert result["status"] == "ok"
+        assert result["workouts_synced"] == 2
+        assert "Semana sólida de base" in result["report"]
+        assert mock_call_groq.call_count == 2
+
+        # Call 1 must be the JSON plan generation with thresholds and last_7_days
+        first_call = mock_call_groq.call_args_list[0].kwargs
+        assert first_call["response_format"] == {"type": "json_object"}
+        assert "ftp_current" in first_call["messages"][1]["content"]
+        assert "ÚLTIMOS 7 DÍAS (PLAN VS. REAL)" in first_call["messages"][1]["content"]
+
+        # Call 2 must be the narrative report with weekly persona + last_7_days + next_7_days_plan
+        second_call = mock_call_groq.call_args_list[1].kwargs
+        assert second_call.get("response_format") is None
+        assert "next_7_days_plan" in second_call["messages"][0]["content"]
+        report_prompt = second_call["messages"][1]["content"]
+        json_block = report_prompt.split("--- DATOS DE RENDIMIENTO Y PLAN (JSON) ---\n")[1].split("\n\n--- CONTEXTO DEL ATLETA ---")[0]
+        payload = json.loads(json_block)
+        assert "last_7_days" in payload
+        assert payload["last_7_days"]["compliance_pct"] == 92
+        assert len(payload["next_7_days_plan"]) == 2
+        assert payload["next_7_days_plan"][1]["title"] == "4x4 Umbral Z4"
+
+    @patch("api.services.coach_service._get_last_7_days_plan_vs_actual", return_value=None)
+    @patch("api.services.coach_service._call_groq", new_callable=AsyncMock)
+    @patch("api.services.coach_service.fetch_user_preferences")
+    @patch("api.services.analysis_service.get_comprehensive_report_data")
+    def test_generate_report_degrades_gracefully_when_plan_fails(
+        self, mock_get_comprehensive, mock_fetch_prefs, mock_call_groq, _mock_last_7, monkeypatch
+    ):
+        import uuid
+        from api.services.coach_service import generate_coach_report
+
+        monkeypatch.setenv("GROQ_API_KEY", "test-key")
+        mock_fetch_prefs.return_value = {"athlete_context": "Libre", "athlete_goal": "Mejorar 10k"}
+        mock_get_comprehensive.return_value = {
+            "training_load": {"current_ctl": 40, "current_atl": 42, "current_tsb": -2},
+            "mmp_curve": {},
+            "efficiency_factor": {},
+            "vo2max_history": {},
+            "volume": {},
+            "recent_activities": [],
+            "sport_breakdown": {"running": {"sessions": 3, "tss": 150}},
+        }
+        mock_call_groq.side_effect = [RuntimeError("Groq timeout"), "# Semana de rodaje\n\nTodo estable."]
+
+        mock_cursor = MagicMock()
+        mock_cursor.fetchone.return_value = [None]
+        mock_conn = MagicMock()
+        mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
+
+        result = asyncio.run(generate_coach_report(mock_conn, str(uuid.uuid4())))
+        assert result["status"] == "ok"
+        assert result["workouts_synced"] == 0
+        assert "Semana de rodaje" in result["report"]
+        second_prompt = mock_call_groq.call_args_list[1].kwargs["messages"][1]["content"]
+        json_block = second_prompt.split("--- DATOS DE RENDIMIENTO Y PLAN (JSON) ---\n")[1].split("\n\n--- CONTEXTO DEL ATLETA ---")[0]
+        payload = json.loads(json_block)
+        assert "next_7_days_plan" not in payload
+        assert "last_7_days" not in payload
