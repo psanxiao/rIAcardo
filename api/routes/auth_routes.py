@@ -85,6 +85,13 @@ def login(request: Request, user_data: UserLogin):
         conn.close()
 
 
+@router.post("/refresh", response_model=Token)
+def refresh_token(user_id: str = Depends(get_current_user)):
+    """Issues a fresh JWT for an already authenticated session (sliding expiry)."""
+    access_token = create_access_token(data={"sub": str(user_id)})
+    return Token(access_token=access_token)
+
+
 @router.get("/profile", response_model=UserProfile)
 def get_profile(user_id: str = Depends(get_current_user)):
     """Fetches the current user's profile."""
