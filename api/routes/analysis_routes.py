@@ -14,6 +14,7 @@ from api.services.analysis_service import (
     fetch_user_preferences,
 )
 from api.services.core_calculations import calculate_race_predictions
+from api.services.running_evolution import get_running_evolution
 
 router = APIRouter(prefix="/api/analysis", tags=["Performance Analysis"])
 ...
@@ -108,6 +109,23 @@ def efficiency_factor(
         return get_efficiency_factor(conn, user_id, months)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"EF analysis failed: {str(e)}")
+    finally:
+        conn.close()
+
+
+@router.get("/running-evolution")
+def running_evolution(
+    months: int = Query(6, description="Period for running evolution analysis in months"),
+    user_id: str = Depends(get_current_user)
+):
+    """Returns longitudinal running evolution metrics (GAP EF, fixed-pace HR, recurring routes)."""
+    conn = get_db_connection()
+    if not conn:
+        raise HTTPException(status_code=500, detail="Database connection failed")
+    try:
+        return get_running_evolution(conn, user_id, months)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Running evolution analysis failed: {str(e)}")
     finally:
         conn.close()
 

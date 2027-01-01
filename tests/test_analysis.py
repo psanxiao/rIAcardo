@@ -73,3 +73,24 @@ def test_efficiency_factor_empty(client):
     assert "values" in data
     assert isinstance(data["dates"], list)
     assert isinstance(data["values"], list)
+
+
+def test_running_evolution_requires_auth(client):
+    """GET /api/analysis/running-evolution without JWT should return 401."""
+    response = client.get("/api/analysis/running-evolution")
+    assert response.status_code == 401
+
+
+def test_running_evolution_empty(client):
+    """Running evolution for a user with no running activities returns has_data=False."""
+    token = _get_auth_token(client)
+    response = client.get(
+        "/api/analysis/running-evolution?months=6",
+        headers={"Authorization": f"Bearer {token}"}
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["has_data"] is False
+    assert data["sessions"] == []
+    assert data["monthly"] == []
+    assert data["recurring_routes"] == []

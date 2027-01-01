@@ -17,6 +17,7 @@ import {
 import { Line, Bar, Doughnut, Chart } from 'react-chartjs-2';
 import api from '../services/api';
 import { Spinner } from '../components/ui';
+import RunningEvolutionSection from '../components/analytics/RunningEvolutionSection';
 import { Activity, Zap, TrendingUp, CheckCircle2, HelpCircle, Wind, Clock, BarChart3, Heart } from 'lucide-react';
 
 ChartJS.register(
@@ -43,6 +44,7 @@ const Analytics = () => {
   const [vo2maxData, setVo2maxData] = useState(null);
   const [volumeData, setVolumeData] = useState(null);
   const [efData, setEfData] = useState(null);
+  const [runningEvolution, setRunningEvolution] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadingVolume, setLoadingVolume] = useState(false);
   const [, setError] = useState(null);
@@ -64,6 +66,7 @@ const Analytics = () => {
           loadData(`/api/analysis/intensity-distribution?months=${period}`, setIntensityDist),
           loadData(`/api/analysis/vo2max-history?months=${period}`, setVo2maxData),
           loadData(`/api/analysis/efficiency-factor?months=${period}`, setEfData),
+          loadData(`/api/analysis/running-evolution?months=${period}`, setRunningEvolution),
           loadData(`/api/analysis/volume?months=${period}&grouping=${grouping}`, (data) => {
             setVolumeData(data);
             setLoadingVolume(false);
@@ -307,18 +310,21 @@ const Analytics = () => {
         </div>
       </div>
 
-      {/* Row 5: EF Evolution - At the end */}
+      {/* Row 5: EF Evolution (Cycling) */}
       <div className="bg-white dark:bg-gray-800 p-4 sm:p-6 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700">
         <div className="flex justify-between items-start mb-4">
           <div>
             <h3 className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider flex items-center gap-2">
-              <Heart className="h-4 w-4"/> Evolución Eficiencia Aeróbica (EF)
+              <Heart className="h-4 w-4"/> Evolución Eficiencia Aeróbica — Ciclismo (EF)
             </h3>
             <p className="text-[10px] text-gray-400 mt-1">Mide cuántos vatios produces por cada latido del corazón. Una tendencia alcista indica un motor aeróbico más económico.</p>
           </div>
         </div>
         <div className="h-[300px]"><Chart type="line" data={efChartData} options={{...commonOptions, plugins: {...commonOptions.plugins, tooltip: { callbacks: { label: (c) => ` ${c.dataset.label}: ${c.raw} (NP: ${efData?.np?.[c.dataIndex]}W / HR: ${efData?.hr?.[c.dataIndex]}bpm)` }}}}} /></div>
       </div>
+
+      {/* Row 6: Running Evolution */}
+      <RunningEvolutionSection data={runningEvolution} />
     </div>
   );
 };
