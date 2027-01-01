@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>rIAcardo — Análisis de ciclismo, running y fuerza con Coach IA autoalojado</title>
-  <meta name="description" content="Plataforma open source y autoalojable para analizar tus actividades de Garmin Connect (CTL/ATL/TSB, curva MMP, W'bal, GAP, splits) y enviar entrenamientos estructurados del Coach IA directos a tu reloj o ciclocomputador Garmin." />
+  <meta name="description" content="Plataforma open source y autoalojable para analizar tus actividades de Garmin Connect (CTL/ATL/TSB, curva MMP, W'bal, evolución en carrera GAP/FC, zonas por deporte y detección de umbrales) con Coach IA y envío de sesiones a tu reloj o Edge." />
   <meta property="og:title" content="rIAcardo — Análisis deportivo autoalojado con Coach IA y Garmin Workouts" />
-  <meta property="og:description" content="Sincroniza tus .fit de Garmin Connect, analiza métricas fisiológicas abiertas y envía los entrenamientos estructurados del Coach IA directos a tu reloj o Edge." />
+  <meta property="og:description" content="Sincroniza tus .fit de Garmin Connect, sigue tu evolución en ciclismo y running con zonas por deporte y detección de umbrales, y envía entrenamientos del Coach IA directos a tu Garmin." />
   <meta property="og:type" content="website" />
   <meta property="og:image" content="assets/img/hero-dashboard-dark.webp" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
@@ -153,27 +153,27 @@
             id="explorer-frame"
             class="frame"
             data-lightbox-src="assets/img/full-analytics.webp"
-            data-lightbox-caption="Analytics — PMC, volumen, zonas, curva MMP y EF (vista completa)"
+            data-lightbox-caption="Analytics — Lectura IA del periodo, PMC, MMP, EF bici y evolución de carrera (vista completa)"
           >
             <img
               id="explorer-img"
               src="assets/img/tab-analytics.webp"
-              alt="Analytics — PMC, volumen, zonas, curva MMP y EF"
+              alt="Analytics — Lectura IA del periodo, PMC, volumen, zonas, curva MMP y evolución de carrera"
               loading="lazy"
             />
           </div>
 
           <aside class="explorer-copy" aria-live="polite">
             <div id="explorer-route" class="route-tag">/analytics · 3 meses – 2 años</div>
-            <h3 id="explorer-title">Estado de forma, curva MMP y eficiencia aeróbica</h3>
+            <h3 id="explorer-title">Estado de forma, evolución en carrera y lectura IA</h3>
             <p id="explorer-desc">
-              Controla tu evolución a medio y largo plazo con el Performance Management Chart (CTL, ATL y TSB), volumen semanal o mensual, distribución por zonas, curva de potencia MMP y tendencia de EF.
+              Controla tu evolución a medio y largo plazo con el PMC (CTL, ATL y TSB), volumen, zonas por deporte, curva MMP, eficiencia aeróbica en bici y carrera (GAP/FC) y una interpretación IA bajo demanda del periodo.
             </p>
             <ul id="explorer-list" class="spec-list">
-              <li><span>PMC con constantes configurables (42d CTL / 7d ATL).</span></li>
-              <li><span>Curva MMP (1 s – 2 h) comparando período actual frente a récords.</span></li>
-              <li><span>Perfil fisiológico automático y estimación de reserva W'.</span></li>
-              <li><span>Seguimiento de VO2máx estimado y eficiencia aeróbica (EF).</span></li>
+              <li><span>Lectura del Coach IA bajo demanda sobre el periodo (foco Todo, Ciclismo o Carrera).</span></li>
+              <li><span>Evolución longitudinal de carrera: EF (GAP/FC), pulso a ritmo crucero y rutas repetidas.</span></li>
+              <li><span>Curva MMP (1 s – 2 h), perfil fisiológico automático y reserva anaeróbica W'.</span></li>
+              <li><span>PMC configurable (42d CTL / 7d ATL) y distribución de zonas de potencia y FC.</span></li>
             </ul>
             <div>
               <button
@@ -181,7 +181,7 @@
                 id="explorer-zoom"
                 class="btn btn-secondary btn-sm"
                 data-lightbox-src="assets/img/full-analytics.webp"
-                data-lightbox-caption="Analytics — PMC, volumen, zonas, curva MMP y EF (vista completa)"
+                data-lightbox-caption="Analytics — Lectura IA del periodo, PMC, MMP, EF bici y evolución de carrera (vista completa)"
               >
                 Ver captura completa ↗
               </button>
@@ -258,23 +258,23 @@
           <div class="chapter-head">
             <div>
               <p class="kicker">Running &amp; Fuerza</p>
-              <h3>Ritmo ajustado por pendiente (GAP), splits limpios y desacoplamiento</h3>
+              <h3>GAP, zonas propias de carrera y evolución longitudinal</h3>
               <p>
-                En carrera a pie calcula tu ritmo equivalente en llano (GAP), mide la deriva cardiaca primera vs. segunda mitad y genera splits por kilómetro excluyendo pausas. Para sesiones de gimnasio muestra una vista centrada en pulso, zonas y análisis de fuerza.
+                Además de analizar cada salida (GAP, desacoplamiento, splits limpios y cadencia), rIAcardo sigue tu evolución en carrera durante meses con zonas de FC separadas de la bici: eficiencia aeróbica (GAP/FC), pulso en llano a tu ritmo crucero y comparativa automática en recorridos repetidos.
               </p>
             </div>
             <div class="inline-metrics">
               <div class="inline-metric">
-                <strong>2.5 %</strong>
-                <span>Desacoplamiento</span>
+                <strong>1.37</strong>
+                <span>EF (m/latido)</span>
               </div>
               <div class="inline-metric">
                 <strong>4:48 /km</strong>
                 <span>Ritmo GAP</span>
               </div>
               <div class="inline-metric">
-                <strong>1k–20m</strong>
-                <span>Mejores parciales</span>
+                <strong>LTHR ×2</strong>
+                <span>Bici / Carrera</span>
               </div>
             </div>
           </div>
@@ -282,20 +282,20 @@
           <div class="two-col">
             <figure class="figure-wrap">
               <div class="frame" data-lightbox-src="assets/img/full-running.webp" data-lightbox-caption="Running — Desacoplamiento FC, GAP, mejores intervalos y mapa GPS">
-                <img src="assets/img/tab-running.webp" alt="Vista de running con desacoplamiento 2.5%, GAP 4:48/km, mejores esfuerzos y mapa" loading="lazy" />
+                <img src="assets/img/tab-running.webp" alt="Vista de running con desacoplamiento, GAP, mejores esfuerzos y mapa" loading="lazy" />
               </div>
               <figcaption>
-                <span>Desacoplamiento, GAP, mejores esfuerzos y mapa GPS</span>
+                <span>Detalle de sesión: desacoplamiento, GAP, splits y mapa GPS</span>
                 <span>Ampliar ↗</span>
               </figcaption>
             </figure>
 
             <figure class="figure-wrap">
-              <div class="frame" data-lightbox-src="assets/img/full-running.webp" data-lightbox-caption="Running — Ritmo, FC, cadencia y splits por kilómetro">
-                <img src="assets/img/spotlight-running-splits.webp" alt="Gráficos de ritmo, pulso, cadencia y splits por kilómetro" loading="lazy" />
+              <div class="frame" data-lightbox-src="assets/img/full-analytics.webp" data-lightbox-caption="Evolución de Carrera a Pie — EF (GAP/FC), volumen mensual vs. pulso a ritmo fijo y rutas repetidas">
+                <img src="assets/img/spotlight-running-evolution.webp" alt="Evolución de carrera a pie con eficiencia aeróbica GAP/FC y pulso mensual a ritmo crucero" loading="lazy" />
               </div>
               <figcaption>
-                <span>Ritmo, pulso, cadencia (spm) y splits por kilómetro</span>
+                <span>Evolución de carrera: EF (GAP/FC) y pulso a ritmo fijo</span>
                 <span>Ampliar ↗</span>
               </figcaption>
             </figure>
@@ -349,8 +349,8 @@
             <p>Actívala desde Atleta con cadencia semanal o quincenal y el día que elijas. El servidor genera informe, bloques visuales y plan, limpia las sesiones sustituidas y te avisa en la campana.</p>
           </div>
           <div class="carbon-note">
-            <h4>Análisis individual en un clic</h4>
-            <p>Además del informe semanal, cada salida de ciclismo, carrera a pie o fuerza puede analizarse de forma individual con prompts adaptados a su disciplina.</p>
+            <h4>Análisis individual y lectura de periodo</h4>
+            <p>Analiza cualquier sesión suelta con prompts por disciplina o pide en Analytics una lectura IA bajo demanda de los últimos 3 a 24 meses (foco general, ciclismo o carrera).</p>
           </div>
           <div class="carbon-note">
             <h4>Sincronización con Google Calendar</h4>
@@ -404,27 +404,27 @@
           <div class="hairline-cell">
             <div class="cell-top">
               <h3>Eficiencia (EF) y Deriva</h3>
-              <span class="cell-ref">Coyle (1995)</span>
+              <span class="cell-ref">Ciclismo · Running</span>
             </div>
-            <p>Relación entre potencia normalizada y pulso medio en salidas largas para medir la mejora de tu base aeróbica.</p>
-            <div class="cell-formula">EF = NP / FC_media</div>
+            <p>Relación entre potencia (NP) o velocidad ajustada por pendiente (GAP) y pulso medio, más pulso mensual en llano a ritmo crucero.</p>
+            <div class="cell-formula">EF_bici = NP / FC · EF_run = GAP / FC</div>
           </div>
 
           <div class="hairline-cell">
             <div class="cell-top">
               <h3>Detección de umbrales</h3>
-              <span class="cell-ref">Ventana 20 min</span>
+              <span class="cell-ref">FTP · LTHR · Ritmo</span>
             </div>
-            <p>Busca el mejor bloque continuo de 1200 segundos en potencia, FC o ritmo y avisa si supera tus umbrales guardados.</p>
-            <div class="cell-formula">FTP_est = max_20min(P) × 0.95</div>
+            <p>Analiza picos continuos (20–60 min), filtra cadence lock y proyecta EF en carrera para proponer ajustes y recalcular zonas en 1 clic.</p>
+            <div class="cell-formula">FTP = P₂₀×0.95 · LTHR = FC₃₀×0.98</div>
           </div>
 
           <div class="hairline-cell">
             <div class="cell-top">
-              <h3>Zonas y predicciones</h3>
-              <span class="cell-ref">Coggan · Riegel</span>
+              <h3>Zonas por deporte</h3>
+              <span class="cell-ref">Coggan · Friel · Riegel</span>
             </div>
-            <p>7 zonas de potencia, 5 de pulso (Friel), potencia crítica (1m–60m) y estimación de marcas desde 5K hasta Maratón.</p>
+            <p>7 zonas de potencia y 5 de pulso separadas para ciclismo y carrera (contiguas sin huecos), más predicciones Critical Power y Riegel.</p>
             <div class="cell-formula">T₂ = T₁ · (D₂ / D₁)^1.06</div>
           </div>
         </div>

@@ -41,17 +41,17 @@
   const screens = {
     analytics: {
       route: '/analytics · 3 meses – 2 años',
-      title: 'Estado de forma, curva MMP y eficiencia aeróbica',
-      desc: 'Controla tu evolución a medio y largo plazo con el Performance Management Chart (CTL, ATL y TSB), volumen semanal o mensual, distribución por zonas, curva de potencia MMP y tendencia de EF.',
+      title: 'Estado de forma, evolución en carrera y lectura IA',
+      desc: 'Controla tu evolución a medio y largo plazo con el PMC (CTL, ATL y TSB), volumen, zonas por deporte, curva MMP, eficiencia aeróbica en bici y carrera (GAP/FC) y una interpretación IA bajo demanda del periodo.',
       bullets: [
-        'PMC con constantes configurables (42d CTL / 7d ATL).',
-        'Curva MMP (1 s – 2 h) comparando período actual frente a récords.',
-        'Perfil fisiológico automático y estimación de reserva W\'.',
-        'Seguimiento de VO2máx estimado y eficiencia aeróbica (EF).',
+        'Lectura del Coach IA bajo demanda sobre el periodo (foco Todo, Ciclismo o Carrera).',
+        'Evolución longitudinal de carrera: EF (GAP/FC), pulso a ritmo crucero y rutas repetidas.',
+        'Curva MMP (1 s – 2 h), perfil fisiológico automático y reserva anaeróbica W\'.',
+        'PMC configurable (42d CTL / 7d ATL) y distribución de zonas de potencia y FC.',
       ],
       src: 'assets/img/tab-analytics.webp',
       full: 'assets/img/full-analytics.webp',
-      caption: 'Analytics — PMC, volumen, zonas, curva MMP y EF (vista completa)',
+      caption: 'Analytics — Lectura IA del periodo, PMC, MMP, EF bici y evolución de carrera (vista completa)',
     },
     cycling: {
       route: '/activity/:id · ciclismo',
@@ -137,18 +137,18 @@
       caption: 'Calendario mensual de actividades',
     },
     athlete: {
-      route: '/atleta · perfil y zonas',
-      title: 'Umbrales, zonas autocalculadas y marcas',
-      desc: 'Gestiona tu FTP, LTHR y ritmo umbral, autocalcula zonas de potencia y pulso, consulta predicciones de rendimiento y programa la generación automática de planes.',
+      route: '/atleta · perfil, umbrales y zonas',
+      title: 'Zonas por deporte y detección automática de umbrales',
+      desc: 'Configura tu FTP, ritmo umbral y LTHR independientes para ciclismo y carrera a pie. rIAcardo detecta cambios de umbrales tras tus entrenos y te propone aplicarlos recalculando sus zonas en un clic.',
       bullets: [
-        '7 zonas de potencia (Coggan) y 5 de pulso (Friel) editables.',
-        'Predicciones Critical Power (1m–60m) y Riegel (5K–Maratón).',
-        'Contexto deportivo y objetivo para personalizar al Coach IA.',
-        'Control por usuario de la planificación automática.',
+        'Zonas de pulso separadas para Ciclismo/General y Carrera a pie (con fallback automático).',
+        'Detección automática de FTP, LTHR bici/carrera y ritmo umbral con aviso y aceptación en un clic.',
+        '7 zonas de potencia (Coggan) y 5 de pulso contiguas sin huecos, editables y autocalculables.',
+        'Predicciones Critical Power (1m–60m), Riegel (5K–Maratón) y planificación automática.',
       ],
       src: 'assets/img/tab-athlete.webp',
       full: 'assets/img/full-athlete.webp',
-      caption: 'Perfil del atleta — Zonas, predicciones y planificación automática (vista completa)',
+      caption: 'Perfil del atleta — Sugerencias de umbrales, zonas por deporte y predicciones (vista completa)',
     },
   };
 
