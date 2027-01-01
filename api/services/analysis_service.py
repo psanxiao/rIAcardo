@@ -255,7 +255,21 @@ def get_thresholds_history(conn, user_id: str) -> dict:
             (user_id,)
         )
         ftp_history = [{"date": str(r[0]), "ftp": r[1]} for r in cursor.fetchall()]
-    return {
+    pending_suggestions = []
+    try:
+        from api.services.threshold_detector import list_threshold_suggestions
+        for s in list_threshold_suggestions(conn, user_id, status="PENDING"):
+            pending_suggestions.append({
+                "metric": s["metric"],
+                "current": s["current_display"],
+                "suggested": s["suggested_display"],
+                "confidence": s["confidence"],
+                "reason": s["reason"],
+            })
+    except Exception:
+        pending_suggestions = []
+
+    out = {
         "ftp_current": prefs.get('ftp'),
         "lthr": prefs.get('lthr'),
         "run_lthr": prefs.get('run_lthr'),
@@ -263,6 +277,9 @@ def get_thresholds_history(conn, user_id: str) -> dict:
         "weight_kg": prefs.get('weight'),
         "ftp_history": ftp_history[-12:],
     }
+    if pending_suggestions:
+        out["pending_threshold_suggestions"] = pending_suggestions
+    return out
 
 
 def get_recent_activity_analyses(conn, user_id: str, limit: int = 3) -> list:

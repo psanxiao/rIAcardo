@@ -43,6 +43,9 @@ describe('Atleta', () => {
       if (url === '/api/settings') {
         return Promise.resolve({ data: settingsData });
       }
+      if (url === '/api/settings/threshold-suggestions') {
+        return Promise.resolve({ data: [] });
+      }
       // race predictions without results -> block is hidden
       return Promise.resolve({ data: { cycling: [], running: [] } });
     });
@@ -114,5 +117,66 @@ describe('Atleta', () => {
     expect(JSON.parse(payload.hr_zones)[3].name).toBe('Z4');
     expect(payload.run_hr_zones).toBe('');
     expect(screen.getByText('Datos del atleta guardados correctamente.')).toBeInTheDocument();
+  });
+
+  it('displays pending threshold suggestions and lets the athlete accept or dismiss them', async () => {
+    const suggestions = [
+      {
+        id: 11,
+        metric: 'run_lthr',
+        metric_label: 'LTHR Carrera',
+        current_value: 160,
+        suggested_value: 178,
+        current_display: '160 bpm',
+        suggested_display: '178 bpm',
+        confidence: 'high',
+        reason: 'Sostuviste 30 min a 182 ppm.',
+        source_activity_id: 1248,
+        status: 'PENDING',
+      },
+      {
+        id: 12,
+        metric: 'threshold_pace',
+        metric_label: 'Ritmo Umbral',
+        current_value: 3.45,
+        suggested_value: 3.70,
+        current_display: '4:50/km',
+        suggested_display: '4:30/km',
+        confidence: 'medium',
+        reason: 'Mejora sostenida de EF en diciembre.',
+        source_activity_id: null,
+        status: 'PENDING',
+      },
+    ];
+    api.get.mockImplementation((url) => {
+      if (url === '/api/settings') return Promise.resolve({ data: settingsData });
+      if (url === '/api/settings/threshold-suggestions') return Promise.resolve({ data: suggestions });
+      return Promise.resolve({ data: { cycling: [], running: [] } });
+    });
+    api.post.mockResolvedValue({ data: { status: 'ok' } });
+
+    renderAtleta();
+    expect(await screen.findByText('Posibles cambios de umbrales detectados')).toBeInTheDocument();
+    expect(screen.getByText('178 bpm')).toBeInTheDocument();
+    expect(screen.getByText('4:30/km')).toBeInTheDocument();
+
+    // Accept the first suggestion
+    const applyButtons = screen.getAllByRole('button', { name: 'Aplicar' });
+    fireEvent.click(applyButtons[0]);
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/api/settings/threshold-suggestions/11/accept', {
+        recalc_zones: true,
+      })
+    );
+    await waitFor(() => expect(screen.queryByText('178 bpm')).not.toBeInTheDocument());
+
+    // Dismiss the second suggestion
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/api/settings/threshold-suggestions/12/dismiss')
+    );
+    await waitFor(() =>
+      expect(screen.queryByText('Posibles cambios de umbrales detectados')).not.toBeInTheDocument()
+    );
   });
 });

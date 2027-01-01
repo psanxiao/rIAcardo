@@ -1,10 +1,11 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import api from '../services/api';
 import { Spinner } from '../components/ui';
 import ZoneEditor from '../components/settings/ZoneEditor';
 import PlanningSchedule from '../components/settings/PlanningSchedule';
-import { Save, AlertCircle, User, Target, Brain } from 'lucide-react';
+import ThresholdSuggestionsCard from '../components/settings/ThresholdSuggestionsCard';
+import { Save, AlertCircle, User, Target, Brain, Sparkles } from 'lucide-react';
 
 const Atleta = () => {
   const [settings, setSettings] = useState({
@@ -21,6 +22,9 @@ const Atleta = () => {
   const [hrZones, setHrZones] = useState([]);
   const [runHrZones, setRunHrZones] = useState([]);
   const [activeHrTab, setActiveHrTab] = useState('hr');
+  const [thresholdSuggestions, setThresholdSuggestions] = useState([]);
+  const [busySuggestionId, setBusySuggestionId] = useState(null);
+  const [checkingThresholds, setCheckingThresholds] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [racePredictions, setRacePredictions] = useState(null);
@@ -71,48 +75,102 @@ const Atleta = () => {
     api.get('/api/analysis/race-predictions').then(r => setRacePredictions(r.data)).catch(() => {});
   }, []);
 
-  useEffect(() => {
-    const fetchSettings = async () => {
-      try {
-        const res = await api.get('/api/settings');
-        setSettings({
-          ftp: res.data.ftp || '',
-          lthr: res.data.lthr || '',
-          run_lthr: res.data.run_lthr || '',
-          weight: res.data.weight || '',
-          age: res.data.age || '',
-          threshold_pace: msToPace(res.data.threshold_pace),
-          athlete_context: res.data.athlete_context || '',
-          athlete_goal: res.data.athlete_goal || '',
-        });
-        
-        if (res.data.power_zones) {
-          setPowerZones(typeof res.data.power_zones === 'string' ? JSON.parse(res.data.power_zones) : res.data.power_zones);
-        } else {
-          setPowerZones(defaultPowerZones);
-        }
-
-        if (res.data.hr_zones) {
-          setHrZones(typeof res.data.hr_zones === 'string' ? JSON.parse(res.data.hr_zones) : res.data.hr_zones);
-        } else {
-          setHrZones(defaultHrZones);
-        }
-
-        if (res.data.run_hr_zones) {
-          setRunHrZones(typeof res.data.run_hr_zones === 'string' ? JSON.parse(res.data.run_hr_zones) : res.data.run_hr_zones);
-        } else {
-          setRunHrZones(defaultHrZones.map(z => ({ ...z })));
-        }
-
-      } catch (err) {
-        console.error('Error al cargar los datos del atleta', err);
-        setMessage({ type: 'error', text: 'Error al cargar los datos del atleta.' });
-      } finally {
-        setLoading(false);
+  const fetchSettings = useCallback(async () => {
+    try {
+      const res = await api.get('/api/settings');
+      setSettings({
+        ftp: res.data.ftp || '',
+        lthr: res.data.lthr || '',
+        run_lthr: res.data.run_lthr || '',
+        weight: res.data.weight || '',
+        age: res.data.age || '',
+        threshold_pace: msToPace(res.data.threshold_pace),
+        athlete_context: res.data.athlete_context || '',
+        athlete_goal: res.data.athlete_goal || '',
+      });
+      
+      if (res.data.power_zones) {
+        setPowerZones(typeof res.data.power_zones === 'string' ? JSON.parse(res.data.power_zones) : res.data.power_zones);
+      } else {
+        setPowerZones(defaultPowerZones);
       }
-    };
-    fetchSettings();
+
+      if (res.data.hr_zones) {
+        setHrZones(typeof res.data.hr_zones === 'string' ? JSON.parse(res.data.hr_zones) : res.data.hr_zones);
+      } else {
+        setHrZones(defaultHrZones);
+      }
+
+      if (res.data.run_hr_zones) {
+        setRunHrZones(typeof res.data.run_hr_zones === 'string' ? JSON.parse(res.data.run_hr_zones) : res.data.run_hr_zones);
+      } else {
+        setRunHrZones(defaultHrZones.map(z => ({ ...z })));
+      }
+
+    } catch (err) {
+      console.error('Error al cargar los datos del atleta', err);
+      setMessage({ type: 'error', text: 'Error al cargar los datos del atleta.' });
+    } finally {
+      setLoading(false);
+    }
   }, [defaultPowerZones, defaultHrZones]);
+
+  useEffect(() => {
+    fetchSettings();
+    api.get('/api/settings/threshold-suggestions')
+      .then((r) => setThresholdSuggestions(Array.isArray(r.data) ? r.data : []))
+      .catch(() => {});
+  }, [fetchSettings]);
+
+  const handleCheckThresholds = async () => {
+    setCheckingThresholds(true);
+    try {
+      const res = await api.post('/api/settings/threshold-suggestions/check');
+      const items = Array.isArray(res.data) ? res.data : [];
+      setThresholdSuggestions(items);
+      if (items.length === 0) {
+        toast.success('Tus umbrales actuales encajan con tus últimos entrenos.');
+      } else {
+        toast.success(`Detectada${items.length > 1 ? 's' : ''} ${items.length} propuesta${items.length > 1 ? 's' : ''} de ajuste.`);
+      }
+    } catch (err) {
+      console.error('Error al comprobar umbrales', err);
+      toast.error('No se pudieron comprobar los umbrales.');
+    } finally {
+      setCheckingThresholds(false);
+    }
+  };
+
+  const handleAcceptSuggestion = async (suggestionId) => {
+    setBusySuggestionId(suggestionId);
+    try {
+      await api.post(`/api/settings/threshold-suggestions/${suggestionId}/accept`, {
+        recalc_zones: true,
+      });
+      setThresholdSuggestions((prev) => prev.filter((s) => s.id !== suggestionId));
+      await fetchSettings();
+      api.get('/api/analysis/race-predictions').then(r => setRacePredictions(r.data)).catch(() => {});
+      toast.success('Umbral y zonas actualizados.');
+    } catch (err) {
+      console.error('Error al aplicar sugerencia', err);
+      toast.error('No se pudo aplicar el cambio de umbral.');
+    } finally {
+      setBusySuggestionId(null);
+    }
+  };
+
+  const handleDismissSuggestion = async (suggestionId) => {
+    setBusySuggestionId(suggestionId);
+    try {
+      await api.post(`/api/settings/threshold-suggestions/${suggestionId}/dismiss`);
+      setThresholdSuggestions((prev) => prev.filter((s) => s.id !== suggestionId));
+    } catch (err) {
+      console.error('Error al descartar sugerencia', err);
+      toast.error('No se pudo descartar la sugerencia.');
+    } finally {
+      setBusySuggestionId(null);
+    }
+  };
 
   const calculatePowerZones = () => {
     const ftp = parseInt(settings.ftp);
@@ -252,13 +310,31 @@ const Atleta = () => {
         </div>
       )}
 
+      <ThresholdSuggestionsCard
+        suggestions={thresholdSuggestions}
+        busyId={busySuggestionId}
+        onAccept={handleAcceptSuggestion}
+        onDismiss={handleDismissSuggestion}
+      />
+
       <form onSubmit={handleSubmit} className="space-y-8">
         
         {/* Bloque 1: Información del Atleta (Física y Rendimiento) */}
         <section className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
-          <div className="p-4 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 flex items-center gap-2">
-            <User className="h-5 w-5 text-indigo-500" />
-            <h2 className="font-semibold text-gray-900 dark:text-white">Perfil y Rendimiento</h2>
+          <div className="p-4 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <User className="h-5 w-5 text-indigo-500" />
+              <h2 className="font-semibold text-gray-900 dark:text-white">Perfil y Rendimiento</h2>
+            </div>
+            <button
+              type="button"
+              onClick={handleCheckThresholds}
+              disabled={checkingThresholds}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md text-indigo-700 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/30 dark:text-indigo-300 dark:hover:bg-indigo-900/50 disabled:opacity-50 transition-colors"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {checkingThresholds ? 'Analizando...' : 'Detectar umbrales'}
+            </button>
           </div>
           <div className="p-6">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">

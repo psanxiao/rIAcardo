@@ -464,6 +464,12 @@ async def background_sync_worker(user_id: str, days_back: int = 30):
                     start += PAGE_SIZE
 
                 print(f"[WORKER] Sync done: {total_new} new, {total_skipped} skipped (already in DB)")
+                if total_new > 0:
+                    try:
+                        from api.services.threshold_detector import evaluate_threshold_suggestions
+                        evaluate_threshold_suggestions(conn, user_id, notify=True)
+                    except Exception as e:
+                        print(f"[WORKER] Threshold detection skipped for {user_id}: {e}")
                 update_user_sync_status(user_id, 'COMPLETED', history_synced=True)
                 conn.close(); break
 

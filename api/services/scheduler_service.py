@@ -48,6 +48,13 @@ async def _generate_for_user(conn, user_id: str) -> bool:
     """Generates the report + plan for one user and notifies them. Best-effort."""
     from api.services.coach_service import generate_coach_report
 
+    # Check for gradual threshold evolution before generating the weekly report
+    try:
+        from api.services.threshold_detector import evaluate_threshold_suggestions
+        evaluate_threshold_suggestions(conn, user_id, notify=True)
+    except Exception as e:
+        print(f"[SCHEDULER] Threshold detection error for {user_id}: {e}")
+
     result = await generate_coach_report(conn, user_id)
     if result.get("error"):
         print(f"[SCHEDULER] Plan generation failed for {user_id}: {result['error']}")

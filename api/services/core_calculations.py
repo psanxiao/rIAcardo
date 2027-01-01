@@ -51,6 +51,26 @@ def is_running_sport(sport: str) -> bool:
     return 'run' in s or 'running' in s or 'trail' in s or 'carrera' in s
 
 
+def compute_power_zones_from_ftp(ftp: int) -> list:
+    """Computes contiguous 7-zone Coggan power ranges (without 1-W gaps) from FTP."""
+    ftp_val = int(round(float(ftp)))
+    z1_max = round(ftp_val * 0.55)
+    z2_max = round(ftp_val * 0.75)
+    z3_max = round(ftp_val * 0.90)
+    z4_max = round(ftp_val * 1.05)
+    z5_max = round(ftp_val * 1.20)
+    z6_max = round(ftp_val * 1.50)
+    return [
+        {"name": "Z1", "label": "Recuperación Activa", "min": 0, "max": z1_max},
+        {"name": "Z2", "label": "Resistencia", "min": z1_max + 1, "max": z2_max},
+        {"name": "Z3", "label": "Tempo", "min": z2_max + 1, "max": z3_max},
+        {"name": "Z4", "label": "Umbral Lactato", "min": z3_max + 1, "max": z4_max},
+        {"name": "Z5", "label": "VO2 Máx", "min": z4_max + 1, "max": z5_max},
+        {"name": "Z6", "label": "Capacidad Anaeróbica", "min": z5_max + 1, "max": z6_max},
+        {"name": "Z7", "label": "Neuromuscular", "min": z6_max + 1, "max": 9999},
+    ]
+
+
 def compute_hr_zones_from_lthr(lthr: int, is_running: bool = False) -> list:
     """
     Computes contiguous 5-zone HR ranges (without 1-bpm gaps) from a given LTHR.
