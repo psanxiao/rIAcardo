@@ -25,6 +25,14 @@ def update_settings(conn, user_id: str, new_settings: dict) -> dict:
     from datetime import datetime
     with conn.cursor() as cursor:
         for key, value in new_settings.items():
+            # Allow clearing optional sport-specific keys cleanly so fallback applies
+            if key in ('run_lthr', 'run_hr_zones') and (value is None or value == '' or value == '[]'):
+                cursor.execute(
+                    "DELETE FROM public.user_preferences WHERE user_id = %s AND preference_key = %s",
+                    (user_id, key)
+                )
+                continue
+
             # Convert dict/list to json string if necessary
             if isinstance(value, (dict, list)):
                 value = json.dumps(value)

@@ -46,4 +46,25 @@ describe('ZoneEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Auto-calcular' }));
     expect(onAutoCalculate).toHaveBeenCalled();
   });
+
+  it('renders and switches sport tabs when provided', () => {
+    const onTabChange = vi.fn();
+    render(
+      <ZoneEditor
+        zones={zones}
+        zoneType="hr"
+        onZoneChange={vi.fn()}
+        onAutoCalculate={vi.fn()}
+        tabs={[
+          { id: 'hr', label: 'Ciclismo / General' },
+          { id: 'run_hr', label: 'Carrera' },
+        ]}
+        activeTab="hr"
+        onTabChange={onTabChange}
+      />
+    );
+    const runTab = screen.getByRole('tab', { name: 'Carrera' });
+    fireEvent.click(runTab);
+    expect(onTabChange).toHaveBeenCalledWith('run_hr');
+  });
 });

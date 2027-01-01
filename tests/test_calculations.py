@@ -216,3 +216,121 @@ class TestCalculateActivityTSS:
         """Running should use rTSS or hrTSS."""
         tss = calculate_activity_tss(3600, 'Run', avg_speed=3.0, threshold_pace=3.0)
         assert tss > 0
+
+    def test_trail_running_uses_running_branch(self):
+        """Trail running should be treated as a running sport for rTSS."""
+        tss = calculate_activity_tss(3600, 'trail_running', avg_speed=3.5, threshold_pace=3.5)
+        assert abs(tss - 100) < 1
+
+
+class TestSportSpecificHRZones:
+    def test_resolve_lthr_for_sport_and_fallback(self):
+        from api.services.core_calculations import resolve_lthr_for_sport
+
+        prefs = {"lthr": 166, "run_lthr": 178}
+        assert resolve_lthr_for_sport(prefs, "cycling") == 166
+        assert resolve_lthr_for_sport(prefs, "gravel_cycling") == 166
+        assert resolve_lthr_for_sport(prefs, "strength_training") == 166
+        assert resolve_lthr_for_sport(prefs, "running") == 178
+        assert resolve_lthr_for_sport(prefs, "trail_running") == 178
+
+        # Fallback when run_lthr is absent or empty
+        assert resolve_lthr_for_sport({"lthr": 166}, "running") == 166
+        assert resolve_lthr_for_sport({"lthr": 166, "run_lthr": ""}, "running") == 166
+
+    def test_compute_hr_zones_contiguous_no_gaps(self):
+        from api.services.core_calculations import compute_hr_zones_from_lthr
+
+        for is_run in (False, True):
+            zones = compute_hr_zones_from_lthr(178, is_running=is_run)
+            assert len(zones) == 5
+            assert zones[0]["min"] == 0
+            assert zones[-1]["max"] == 250
+            for i in range(1, len(zones)):
+                assert zones[i]["min"] == zones[i - 1]["max"] + 1
+
+    def test_resolve_hr_zones_for_sport_precedence(self):
+        from api.services.core_calculations import resolve_hr_zones_for_sport
+
+        bike_zones = [
+            {"name": "Z1", "label": "Rec", "min": 0, "max": 134},
+            {"name": "Z2", "label": "Aer", "min": 135, "max": 148},
+            {"name": "Z3", "label": "Tempo", "min": 149, "max": 156},
+            {"name": "Z4", "label": "Umbral", "min": 157, "max": 166},
+            {"name": "Z5", "label": "VO2", "min": 167, "max": 250},
+        ]
+        run_zones = [
+            {"name": "Z1", "label": "Rec", "min": 0, "max": 142},
+            {"name": "Z2", "label": "Aer", "min": 143, "max": 157},
+            {"name": "Z3", "label": "Tempo", "min": 158, "max": 166},
+            {"name": "Z4", "label": "Umbral", "min": 167, "max": 178},
+            {"name": "Z5", "label": "VO2", "min": 179, "max": 250},
+        ]
+
+        # Explicit run_hr_zones wins for running; cycling keeps hr_zones
+        prefs = {"lthr": 166, "run_lthr": 178, "hr_zones": bike_zones, "run_hr_zones": run_zones}
+        assert resolve_hr_zones_for_sport(prefs, "running") == run_zones
+        assert resolve_hr_zones_for_sport(prefs, "cycling") == bike_zones
+
+        # When only run_lthr is set (no run_hr_zones), derives running zones from run_lthr
+        prefs_only_run_lthr = {"lthr": 166, "run_lthr": 178, "hr_zones": bike_zones}
+        derived = resolve_hr_zones_for_sport(prefs_only_run_lthr, "running")
+        assert derived[3]["max"] == 178
+        assert derived[4]["min"] == 179
+
+        # When neither run_hr_zones nor run_lthr is set, falls back to hr_zones
+        assert resolve_hr_zones_for_sport({"lthr": 166, "hr_zones": bike_zones}, "running") == bike_zones
+
+    def test_classify_value_in_zones_handles_legacy_gaps(self):
+        from api.services.core_calculations import classify_value_in_zones
+
+        gapped_zones = [
+            {"name": "Z1", "min": 0, "max": 134},
+            {"name": "Z2", "min": 136, "max": 148},
+            {"name": "Z3", "min": 149, "max": 154},
+            {"name": "Z4", "min": 156, "max": 164},
+            {"name": "Z5", "min": 166, "max": 250},
+        ]
+        assert classify_value_in_zones(140, gapped_zones) == "Z2"
+        # Values in 1-bpm gaps are still classified instead of dropped
+        assert classify_value_in_zones(135, gapped_zones) in ("Z1", "Z2")
+        assert classify_value_in_zones(155, gapped_zones) in ("Z3", "Z4")
+        assert classify_value_in_zones(165, gapped_zones) in ("Z4", "Z5")
+
+    def test_period_intensity_distribution_uses_sport_zones(self):
+        from unittest.mock import patch
+        from api.services.analysis_service import get_period_intensity_distribution
+
+        bike_zones = [
+            {"name": "Z1", "min": 0, "max": 134},
+            {"name": "Z2", "min": 135, "max": 148},
+            {"name": "Z3", "min": 149, "max": 156},
+            {"name": "Z4", "min": 157, "max": 166},
+            {"name": "Z5", "min": 167, "max": 250},
+        ]
+        run_zones = [
+            {"name": "Z1", "min": 0, "max": 142},
+            {"name": "Z2", "min": 143, "max": 157},
+            {"name": "Z3", "min": 158, "max": 166},
+            {"name": "Z4", "min": 167, "max": 178},
+            {"name": "Z5", "min": 179, "max": 250},
+        ]
+        df_acts = pd.DataFrame(
+            {"sport": ["cycling", "running"]},
+            index=pd.Index([1, 2], name="activity_id"),
+        )
+        # 150 bpm is Z3 in cycling (149-156) and Z2 in running (143-157)
+        df_recs = pd.DataFrame({
+            "activity_id": [1, 1, 2, 2],
+            "heart_rate": [150, 150, 150, 150],
+            "power": [200, 200, np.nan, np.nan],
+        })
+        prefs = {"lthr": 166, "run_lthr": 178, "hr_zones": bike_zones, "run_hr_zones": run_zones}
+        with patch("api.services.analysis_service.fetch_user_preferences", return_value=prefs), \
+             patch("api.services.analysis_service.fetch_activities_for_user", return_value=(df_acts, df_recs)):
+            dist = get_period_intensity_distribution(None, "u1", months=6)
+
+        assert dist["hr"]["Z2"]["pct"] == 50.0
+        assert dist["hr"]["Z3"]["pct"] == 50.0
+        assert "run_hr_zone_ranges" in dist
+        assert dist["run_hr_zone_ranges"]["Z4"] == [167, 178]

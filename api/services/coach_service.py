@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 
 from api.dependencies.database import get_db_connection
 from api.services.analysis_service import fetch_user_preferences, get_training_load, get_activity_detail, get_comprehensive_report_data
+from api.services.core_calculations import resolve_lthr_for_sport
 from api.services.calendar_service import sync_plan_to_calendar
 from api.services.workout_structure import is_garmin_supported_sport, normalize_workout_structure
 from api.services.garmin_workout_service import (
@@ -548,7 +549,7 @@ async def analyze_single_activity(conn, user_id: str, activity_id: int) -> dict:
         "ctl": round(ctl), "atl": round(atl), "tsb": round(tsb),
         "weight_kg": round(float(prefs['weight'])) if prefs.get('weight') else None,
         "ftp": prefs.get('ftp') if (not running and not strength) else None,
-        "lthr": prefs.get('lthr') or None,
+        "lthr": resolve_lthr_for_sport(prefs, sport, default=0) or None,
         "threshold_pace": threshold_pace_str if running else None,
         "athlete_goal": prefs.get('athlete_goal') or None,
     }

@@ -42,6 +42,131 @@ DEFAULT_HR_ZONES_LIST = [
     {"name": "Z5", "label": "Umbral / Anaeróbico", "min": 174, "max": 250},
 ]
 
+
+def is_running_sport(sport: str) -> bool:
+    """Returns True if the sport string represents a running discipline."""
+    if not sport:
+        return False
+    s = str(sport).lower()
+    return 'run' in s or 'running' in s or 'trail' in s or 'carrera' in s
+
+
+def compute_hr_zones_from_lthr(lthr: int, is_running: bool = False) -> list:
+    """
+    Computes contiguous 5-zone HR ranges (without 1-bpm gaps) from a given LTHR.
+    Running uses slightly different lower-zone percentages (~80/88/93/100%)
+    compared to cycling/general (~81/89/94/100%).
+    """
+    lthr_val = int(round(float(lthr)))
+    if is_running:
+        z1_max = round(lthr_val * 0.80)
+        z2_max = round(lthr_val * 0.88)
+        z3_max = round(lthr_val * 0.93)
+        z4_max = round(lthr_val * 1.00)
+    else:
+        z1_max = round(lthr_val * 0.81)
+        z2_max = round(lthr_val * 0.89)
+        z3_max = round(lthr_val * 0.94)
+        z4_max = round(lthr_val * 1.00)
+
+    return [
+        {"name": "Z1", "label": "Recuperación Activa", "min": 0, "max": z1_max},
+        {"name": "Z2", "label": "Aeróbico", "min": z1_max + 1, "max": z2_max},
+        {"name": "Z3", "label": "Tempo", "min": z2_max + 1, "max": z3_max},
+        {"name": "Z4", "label": "Sub-Umbral", "min": z3_max + 1, "max": z4_max},
+        {"name": "Z5", "label": "Umbral / Anaeróbico", "min": z4_max + 1, "max": 250},
+    ]
+
+
+def _is_valid_zones_list(zones) -> bool:
+    """Checks that a stored zones list is non-empty and has meaningful upper bounds."""
+    if not zones or not isinstance(zones, list):
+        return False
+    return any(isinstance(z, dict) and (z.get('max') or 0) > 0 for z in zones)
+
+
+def resolve_lthr_for_sport(prefs: dict, sport: str, default: int = DEFAULT_LTHR) -> int:
+    """
+    Returns the LTHR applicable to the given sport.
+    For running sports, prefers `run_lthr` and falls back to `lthr` -> `default`.
+    """
+    prefs = prefs or {}
+    if is_running_sport(sport):
+        run_lthr = prefs.get('run_lthr')
+        if run_lthr is not None:
+            try:
+                val = int(float(run_lthr))
+                if val > 0:
+                    return val
+            except (TypeError, ValueError):
+                pass
+    lthr = prefs.get('lthr')
+    if lthr is not None:
+        try:
+            val = int(float(lthr))
+            if val > 0:
+                return val
+        except (TypeError, ValueError):
+            pass
+    return default
+
+
+def resolve_hr_zones_for_sport(prefs: dict, sport: str) -> list:
+    """
+    Returns the HR zones list applicable to the given sport.
+    For running sports:
+      1. `run_hr_zones` if configured and valid
+      2. Computed from `run_lthr` if `run_lthr` is configured
+      3. Fallback to general `hr_zones`
+      4. Fallback to `DEFAULT_HR_ZONES_LIST`
+    For cycling / other sports:
+      1. `hr_zones` if configured and valid
+      2. Fallback to `DEFAULT_HR_ZONES_LIST`
+    """
+    prefs = prefs or {}
+    if is_running_sport(sport):
+        run_zones = prefs.get('run_hr_zones')
+        if _is_valid_zones_list(run_zones):
+            return run_zones
+        run_lthr = prefs.get('run_lthr')
+        if run_lthr is not None:
+            try:
+                val = int(float(run_lthr))
+                if val > 0:
+                    return compute_hr_zones_from_lthr(val, is_running=True)
+            except (TypeError, ValueError):
+                pass
+
+    hr_zones = prefs.get('hr_zones')
+    if _is_valid_zones_list(hr_zones):
+        return hr_zones
+    return DEFAULT_HR_ZONES_LIST
+
+
+def classify_value_in_zones(val: float, zones: list):
+    """
+    Returns the zone name for a numeric value (HR or power).
+    First checks inclusive bounds [min, max]; if a legacy zone definition has
+    a small gap (e.g., 134..136 missing 135), assigns it to the nearest zone.
+    """
+    if not zones:
+        return None
+    for z in zones:
+        if z['min'] <= val <= z['max']:
+            return z['name']
+    # Fallback for values falling into small gaps or outside extremes
+    best_zone = None
+    best_dist = float('inf')
+    for z in zones:
+        if val < z['min']:
+            dist = z['min'] - val
+        else:
+            dist = val - z['max']
+        if dist < best_dist:
+            best_dist = dist
+            best_zone = z['name']
+    return best_zone
+
 MMP_DURATIONS = [
     1, 2, 5, 10, 30, 60, 120, 300, 600, 1200, 1800, 3600, 5400, 7200
 ]
@@ -323,7 +448,7 @@ def calculate_activity_tss(duration_sec, sport, np_val=None, ftp=None, avg_hr=No
             tss = calculate_tss(duration_sec, np_val, ftp)
         elif avg_hr is not None and lthr and lthr > 0:
             tss = calculate_hrtss(duration_sec, avg_hr, lthr)
-    elif sport in ['run', 'running', 'virtualrun']:
+    elif is_running_sport(sport):
         if avg_speed is not None and threshold_pace and threshold_pace > 0:
             tss = calculate_rtss(duration_sec, avg_speed, threshold_pace)
         elif avg_hr is not None and lthr and lthr > 0:

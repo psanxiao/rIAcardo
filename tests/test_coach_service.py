@@ -289,6 +289,7 @@ class TestCoachHelpersAndPayload:
         mock_get_load.return_value = {"current_ctl": 55, "current_atl": 60, "current_tsb": -5}
         mock_fetch_prefs.return_value = {
             "lthr": 168,
+            "run_lthr": 178,
             "threshold_pace": 4.0,  # 4 m/s -> 4:10/km
             "athlete_context": "Disponibilidad lunes a viernes...",
             "athlete_goal": "Sub 40 en 10K",
@@ -327,6 +328,8 @@ class TestCoachHelpersAndPayload:
         # Weekly availability bio omitted from single activity context
         assert "athlete_profile" not in payload["athlete_context"]
         assert payload["athlete_context"]["threshold_pace"] == "4:10"
+        # Running activity uses run_lthr instead of cycling lthr
+        assert payload["athlete_context"]["lthr"] == 178
 
     def test_compute_running_gap_and_splits(self):
         from api.services.coach_service import _compute_running_gap_and_splits

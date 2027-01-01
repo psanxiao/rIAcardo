@@ -154,6 +154,46 @@ class TestGarminWorkoutBuilder:
         assert steps[1]["endConditionValue"] == 1000.0
         assert steps[1]["targetValueOne"] < steps[1]["targetValueTwo"]
 
+    def test_running_hr_target_uses_run_hr_zones_and_run_lthr(self):
+        structure = {
+            "steps": [
+                {"kind": "active", "duration_sec": 1800, "target": {"metric": "hr", "zone": "Z2"}},
+            ]
+        }
+        prefs = {
+            "lthr": 166,
+            "run_lthr": 178,
+            "hr_max": 192,
+            "garmin_running_target": "hr",
+            "hr_zones": [
+                {"name": "Z1", "min": 0, "max": 134},
+                {"name": "Z2", "min": 135, "max": 148},
+            ],
+            "run_hr_zones": [
+                {"name": "Z1", "min": 0, "max": 142},
+                {"name": "Z2", "min": 143, "max": 157},
+            ],
+        }
+        run_workout = build_garmin_workout("Rodaje Z2", "run", structure, prefs=prefs)
+        run_step = run_workout.to_dict()["workoutSegments"][0]["workoutSteps"][0]
+        assert run_step["targetType"]["workoutTargetTypeId"] == TargetType.HEART_RATE_ZONE
+        assert run_step["targetValueOne"] == 143.0
+        assert run_step["targetValueTwo"] == 157.0
+
+        # Cycling workout still uses cycling hr_zones
+        prefs_bike = {**prefs, "garmin_cycling_target": "hr"}
+        bike_workout = build_garmin_workout("Bici Z2", "ride", structure, prefs=prefs_bike)
+        bike_step = bike_workout.to_dict()["workoutSegments"][0]["workoutSteps"][0]
+        assert bike_step["targetValueOne"] == 135.0
+        assert bike_step["targetValueTwo"] == 148.0
+
+        # Fallback when run_hr_zones and run_lthr are not configured
+        prefs_fallback = {"lthr": 166, "hr_max": 192, "garmin_running_target": "hr", "hr_zones": prefs["hr_zones"]}
+        fallback_workout = build_garmin_workout("Rodaje Z2", "run", structure, prefs=prefs_fallback)
+        fb_step = fallback_workout.to_dict()["workoutSegments"][0]["workoutSteps"][0]
+        assert fb_step["targetValueOne"] == 135.0
+        assert fb_step["targetValueTwo"] == 148.0
+
     def test_unsupported_sports_return_none(self):
         assert build_garmin_workout("Descanso", "rest", None, {}) is None
         assert build_garmin_workout("Fuerza", "strength", None, {}) is None

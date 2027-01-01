@@ -25,6 +25,8 @@ from api.services.core_calculations import (
     DEFAULT_HR_MAX,
     DEFAULT_LTHR,
     DEFAULT_THRESHOLD_PACE,
+    compute_hr_zones_from_lthr,
+    resolve_lthr_for_sport,
 )
 from api.services.workout_structure import (
     WorkoutRepeat,
@@ -137,8 +139,9 @@ def _resolve_power_range(zone_label: str, prefs: dict) -> Optional[tuple[float, 
     return float(round(low)), float(round(high))
 
 
-def _resolve_hr_range(zone_label: str, prefs: dict) -> Optional[tuple[float, float]]:
-    lthr = float(prefs.get("lthr") or DEFAULT_LTHR)
+def _resolve_hr_range(zone_label: str, prefs: dict, is_cycling: bool = True) -> Optional[tuple[float, float]]:
+    sport = "cycling" if is_cycling else "running"
+    lthr = float(resolve_lthr_for_sport(prefs, sport, default=DEFAULT_LTHR))
     hr_max = float(prefs.get("hr_max") or DEFAULT_HR_MAX)
     if lthr <= 0:
         return None
@@ -146,7 +149,15 @@ def _resolve_hr_range(zone_label: str, prefs: dict) -> Optional[tuple[float, flo
     if not span:
         return None
     z_lo, z_hi = span
-    custom = _extract_zones_dict(prefs.get("hr_zones") or prefs.get("hr_zones_custom"))
+
+    if not is_cycling:
+        custom = _extract_zones_dict(prefs.get("run_hr_zones"))
+        if not custom and prefs.get("run_lthr"):
+            custom = _extract_zones_dict(compute_hr_zones_from_lthr(int(round(lthr)), is_running=True))
+        if not custom:
+            custom = _extract_zones_dict(prefs.get("hr_zones") or prefs.get("hr_zones_custom"))
+    else:
+        custom = _extract_zones_dict(prefs.get("hr_zones") or prefs.get("hr_zones_custom"))
 
     if z_lo in custom and z_hi in custom:
         low = custom[z_lo][0]
@@ -223,7 +234,7 @@ def _resolve_step_target(
         elif effective_metric == "pace":
             bounds = _resolve_pace_range(t.zone, prefs)
         elif effective_metric == "hr":
-            bounds = _resolve_hr_range(t.zone, prefs)
+            bounds = _resolve_hr_range(t.zone, prefs, is_cycling=is_cycling)
         else:
             bounds = None
         if bounds:

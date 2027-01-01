@@ -57,16 +57,43 @@ describe('Atleta', () => {
     expect(screen.getByLabelText('Ritmo Umbral (min/km)')).toHaveValue('4:30');
   });
 
-  it('auto-calculates power and heart rate zones from FTP / LTHR', async () => {
+  it('auto-calculates contiguous power and heart rate zones from FTP / LTHR', async () => {
     renderAtleta();
     await screen.findByRole('heading', { name: 'Atleta' });
 
     const autoCalcButtons = screen.getAllByRole('button', { name: 'Auto-calcular' });
-    fireEvent.click(autoCalcButtons[0]); // power: Z1 max = round(250 * 0.55) = 138
+    fireEvent.click(autoCalcButtons[0]); // power: Z1 max = round(250 * 0.55) = 138, Z2 min = 139
     expect(screen.getByDisplayValue('138')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('139')).toBeInTheDocument();
 
-    fireEvent.click(autoCalcButtons[1]); // hr: Z3 min = round(160 * 0.90) = 144
-    expect(screen.getByDisplayValue('144')).toBeInTheDocument();
+    fireEvent.click(autoCalcButtons[1]); // hr: Z2 max = round(160 * 0.89) = 142, Z3 min = 143
+    expect(screen.getByDisplayValue('143')).toBeInTheDocument();
+  });
+
+  it('configures and saves running-specific LTHR and HR zones', async () => {
+    api.post.mockResolvedValue({ data: {} });
+    renderAtleta();
+    await screen.findByRole('heading', { name: 'Atleta' });
+
+    fireEvent.change(screen.getByLabelText('Umbral HR Carrera (bpm)'), { target: { value: '178' } });
+    fireEvent.click(screen.getByRole('tab', { name: 'Carrera' }));
+
+    const autoCalcButtons = screen.getAllByRole('button', { name: 'Auto-calcular' });
+    fireEvent.click(autoCalcButtons[1]); // run hr: Z1 max = round(178 * 0.80) = 142, Z2 min = 143, Z4 max = 178
+    expect(screen.getByDisplayValue('142')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('143')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+
+    const [, payload] = api.post.mock.calls[0];
+    expect(payload.run_lthr).toBe('178');
+    const savedRunZones = JSON.parse(payload.run_hr_zones);
+    expect(savedRunZones).toHaveLength(5);
+    expect(savedRunZones[0]).toMatchObject({ name: 'Z1', min: 0, max: 142 });
+    expect(savedRunZones[1]).toMatchObject({ name: 'Z2', min: 143, max: 157 });
+    expect(savedRunZones[3]).toMatchObject({ name: 'Z4', min: 167, max: 178 });
+    expect(savedRunZones[4]).toMatchObject({ name: 'Z5', min: 179, max: 250 });
   });
 
   it('saves the payload converting pace to m/s and serializing zones', async () => {
@@ -81,10 +108,11 @@ describe('Atleta', () => {
     const [url, payload] = api.post.mock.calls[0];
     expect(url).toBe('/api/settings');
     expect(payload.threshold_pace).toBeCloseTo(1000 / 270, 2);
-    expect(payload).toMatchObject({ ftp: 250, lthr: 160, weight: 70.5, age: 30 });
+    expect(payload).toMatchObject({ ftp: 250, lthr: 160, run_lthr: '', weight: 70.5, age: 30 });
 
     expect(JSON.parse(payload.power_zones)[0].max).toBe(100);
     expect(JSON.parse(payload.hr_zones)[3].name).toBe('Z4');
+    expect(payload.run_hr_zones).toBe('');
     expect(screen.getByText('Datos del atleta guardados correctamente.')).toBeInTheDocument();
   });
 });

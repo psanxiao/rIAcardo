@@ -10,6 +10,7 @@ const Atleta = () => {
   const [settings, setSettings] = useState({
     ftp: '',
     lthr: '',
+    run_lthr: '',
     weight: '',
     age: '',
     threshold_pace: '',
@@ -18,6 +19,8 @@ const Atleta = () => {
   });
   const [powerZones, setPowerZones] = useState([]);
   const [hrZones, setHrZones] = useState([]);
+  const [runHrZones, setRunHrZones] = useState([]);
+  const [activeHrTab, setActiveHrTab] = useState('hr');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [racePredictions, setRacePredictions] = useState(null);
@@ -75,6 +78,7 @@ const Atleta = () => {
         setSettings({
           ftp: res.data.ftp || '',
           lthr: res.data.lthr || '',
+          run_lthr: res.data.run_lthr || '',
           weight: res.data.weight || '',
           age: res.data.age || '',
           threshold_pace: msToPace(res.data.threshold_pace),
@@ -94,6 +98,12 @@ const Atleta = () => {
           setHrZones(defaultHrZones);
         }
 
+        if (res.data.run_hr_zones) {
+          setRunHrZones(typeof res.data.run_hr_zones === 'string' ? JSON.parse(res.data.run_hr_zones) : res.data.run_hr_zones);
+        } else {
+          setRunHrZones(defaultHrZones.map(z => ({ ...z })));
+        }
+
       } catch (err) {
         console.error('Error al cargar los datos del atleta', err);
         setMessage({ type: 'error', text: 'Error al cargar los datos del atleta.' });
@@ -110,14 +120,20 @@ const Atleta = () => {
       toast.error("Por favor, introduce un FTP válido primero.");
       return;
     }
+    const z1Max = Math.round(ftp * 0.55);
+    const z2Max = Math.round(ftp * 0.75);
+    const z3Max = Math.round(ftp * 0.90);
+    const z4Max = Math.round(ftp * 1.05);
+    const z5Max = Math.round(ftp * 1.20);
+    const z6Max = Math.round(ftp * 1.50);
     const newZones = [
-      { name: 'Z1', label: 'Recuperación Activa', min: 0, max: Math.round(ftp * 0.55) },
-      { name: 'Z2', label: 'Resistencia', min: Math.round(ftp * 0.56), max: Math.round(ftp * 0.75) },
-      { name: 'Z3', label: 'Tempo', min: Math.round(ftp * 0.76), max: Math.round(ftp * 0.90) },
-      { name: 'Z4', label: 'Umbral Lactato', min: Math.round(ftp * 0.91), max: Math.round(ftp * 1.05) },
-      { name: 'Z5', label: 'VO2 Máx', min: Math.round(ftp * 1.06), max: Math.round(ftp * 1.20) },
-      { name: 'Z6', label: 'Capacidad Anaeróbica', min: Math.round(ftp * 1.21), max: Math.round(ftp * 1.50) },
-      { name: 'Z7', label: 'Neuromuscular', min: Math.round(ftp * 1.51), max: 9999 },
+      { name: 'Z1', label: 'Recuperación Activa', min: 0, max: z1Max },
+      { name: 'Z2', label: 'Resistencia', min: z1Max + 1, max: z2Max },
+      { name: 'Z3', label: 'Tempo', min: z2Max + 1, max: z3Max },
+      { name: 'Z4', label: 'Umbral Lactato', min: z3Max + 1, max: z4Max },
+      { name: 'Z5', label: 'VO2 Máx', min: z4Max + 1, max: z5Max },
+      { name: 'Z6', label: 'Capacidad Anaeróbica', min: z5Max + 1, max: z6Max },
+      { name: 'Z7', label: 'Neuromuscular', min: z6Max + 1, max: 9999 },
     ];
     setPowerZones(newZones);
   };
@@ -128,14 +144,47 @@ const Atleta = () => {
       toast.error("Por favor, introduce un Umbral Cardíaco (LTHR) válido primero.");
       return;
     }
+    const z1Max = Math.round(lthr * 0.81);
+    const z2Max = Math.round(lthr * 0.89);
+    const z3Max = Math.round(lthr * 0.94);
+    const z4Max = Math.round(lthr * 1.00);
     const newZones = [
-      { name: 'Z1', label: 'Recuperación Activa', min: 0, max: Math.round(lthr * 0.81) },
-      { name: 'Z2', label: 'Aeróbico', min: Math.round(lthr * 0.82), max: Math.round(lthr * 0.89) },
-      { name: 'Z3', label: 'Tempo', min: Math.round(lthr * 0.90), max: Math.round(lthr * 0.93) },
-      { name: 'Z4', label: 'Sub-Umbral', min: Math.round(lthr * 0.94), max: Math.round(lthr * 0.99) },
-      { name: 'Z5', label: 'Umbral / Anaeróbico', min: Math.round(lthr * 1.00), max: 250 },
+      { name: 'Z1', label: 'Recuperación Activa', min: 0, max: z1Max },
+      { name: 'Z2', label: 'Aeróbico', min: z1Max + 1, max: z2Max },
+      { name: 'Z3', label: 'Tempo', min: z2Max + 1, max: z3Max },
+      { name: 'Z4', label: 'Sub-Umbral', min: z3Max + 1, max: z4Max },
+      { name: 'Z5', label: 'Umbral / Anaeróbico', min: z4Max + 1, max: 250 },
     ];
     setHrZones(newZones);
+  };
+
+  const calculateRunHrZones = () => {
+    const runLthr = parseInt(settings.run_lthr);
+    if (!runLthr || isNaN(runLthr)) {
+      toast.error("Por favor, introduce un Umbral HR Carrera válido primero.");
+      return;
+    }
+    const z1Max = Math.round(runLthr * 0.80);
+    const z2Max = Math.round(runLthr * 0.88);
+    const z3Max = Math.round(runLthr * 0.93);
+    const z4Max = Math.round(runLthr * 1.00);
+    const newZones = [
+      { name: 'Z1', label: 'Recuperación Activa', min: 0, max: z1Max },
+      { name: 'Z2', label: 'Aeróbico', min: z1Max + 1, max: z2Max },
+      { name: 'Z3', label: 'Tempo', min: z2Max + 1, max: z3Max },
+      { name: 'Z4', label: 'Sub-Umbral', min: z3Max + 1, max: z4Max },
+      { name: 'Z5', label: 'Umbral / Anaeróbico', min: z4Max + 1, max: 250 },
+    ];
+    setRunHrZones(newZones);
+  };
+
+  const hasCustomRunHrZones = useMemo(
+    () => runHrZones.some(z => z.name !== 'Z5' && z.max > 0),
+    [runHrZones]
+  );
+
+  const handleClearRunHrZones = () => {
+    setRunHrZones(defaultHrZones.map(z => ({ ...z })));
   };
 
   const handleChange = (e) => {
@@ -146,12 +195,13 @@ const Atleta = () => {
   const handleZoneChange = (type, index, field, value) => {
     const val = value === '' ? 0 : parseInt(value);
     if (type === 'power') {
-      const updated = [...powerZones];
-      updated[index][field] = val;
+      const updated = powerZones.map((z, i) => (i === index ? { ...z, [field]: val } : z));
       setPowerZones(updated);
+    } else if (type === 'run_hr') {
+      const updated = runHrZones.map((z, i) => (i === index ? { ...z, [field]: val } : z));
+      setRunHrZones(updated);
     } else {
-      const updated = [...hrZones];
-      updated[index][field] = val;
+      const updated = hrZones.map((z, i) => (i === index ? { ...z, [field]: val } : z));
       setHrZones(updated);
     }
   };
@@ -165,7 +215,8 @@ const Atleta = () => {
         ...settings,
         threshold_pace: paceToMs(settings.threshold_pace),
         power_zones: JSON.stringify(powerZones),
-        hr_zones: JSON.stringify(hrZones)
+        hr_zones: JSON.stringify(hrZones),
+        run_hr_zones: hasCustomRunHrZones ? JSON.stringify(runHrZones) : '',
       };
       await api.post('/api/settings', payload);
       setMessage({ type: 'success', text: 'Datos del atleta guardados correctamente.' });
@@ -259,6 +310,24 @@ const Atleta = () => {
                   className="mt-1 block w-full sm:text-sm border-gray-300 dark:border-gray-600 rounded-md dark:bg-gray-700 dark:text-white py-2 px-3 border"
                   placeholder="165"
                 />
+                <p className="text-[10px] text-gray-400 mt-1">
+                  Ciclismo / general
+                </p>
+              </div>
+              <div>
+                <label htmlFor="run_lthr" className="block text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Umbral HR Carrera (bpm)</label>
+                <input
+                  type="number"
+                  name="run_lthr"
+                  id="run_lthr"
+                  value={settings.run_lthr}
+                  onChange={handleChange}
+                  className="mt-1 block w-full sm:text-sm border-gray-300 dark:border-gray-600 rounded-md dark:bg-gray-700 dark:text-white py-2 px-3 border"
+                  placeholder="178"
+                />
+                <p className="text-[10px] text-gray-400 mt-1">
+                  Opcional; si está vacío usa el general
+                </p>
               </div>
               <div>
                 <label htmlFor="threshold_pace" className="block text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Ritmo Umbral (min/km)</label>
@@ -288,10 +357,22 @@ const Atleta = () => {
             onAutoCalculate={calculatePowerZones}
           />
           <ZoneEditor
-            zones={hrZones}
-            zoneType="hr"
+            zones={activeHrTab === 'run_hr' ? runHrZones : hrZones}
+            zoneType={activeHrTab}
             onZoneChange={handleZoneChange}
-            onAutoCalculate={calculateHrZones}
+            onAutoCalculate={activeHrTab === 'run_hr' ? calculateRunHrZones : calculateHrZones}
+            tabs={[
+              { id: 'hr', label: 'Ciclismo / General' },
+              { id: 'run_hr', label: 'Carrera' },
+            ]}
+            activeTab={activeHrTab}
+            onTabChange={setActiveHrTab}
+            hint={
+              activeHrTab === 'run_hr' && !hasCustomRunHrZones
+                ? 'Sin zonas específicas de carrera: se usarán las de Ciclismo/General (o las derivadas de tu Umbral HR Carrera).'
+                : undefined
+            }
+            onClear={activeHrTab === 'run_hr' && hasCustomRunHrZones ? handleClearRunHrZones : undefined}
           />
         </div>
 

@@ -32,6 +32,10 @@ from api.services.core_calculations import (
     calculate_activity_tss,
     calculate_w_bal,
     calculate_race_predictions,
+    is_running_sport,
+    resolve_lthr_for_sport,
+    resolve_hr_zones_for_sport,
+    classify_value_in_zones,
 )
 
 DATABASE_SCHEMA = "public"
@@ -254,6 +258,7 @@ def get_thresholds_history(conn, user_id: str) -> dict:
     return {
         "ftp_current": prefs.get('ftp'),
         "lthr": prefs.get('lthr'),
+        "run_lthr": prefs.get('run_lthr'),
         "threshold_pace_ms": prefs.get('threshold_pace'),
         "weight_kg": prefs.get('weight'),
         "ftp_history": ftp_history[-12:],
@@ -289,7 +294,7 @@ def fetch_user_preferences(conn, user_id: str) -> dict:
             prefs[key] = value
 
     # Type conversions and JSON decoding
-    for key in ['ftp', 'hr_max', 'ctl_time_constant', 'atl_time_constant', 'np_rolling_seconds', 'lthr', 'hr_rest']:
+    for key in ['ftp', 'hr_max', 'ctl_time_constant', 'atl_time_constant', 'np_rolling_seconds', 'lthr', 'run_lthr', 'hr_rest']:
         if key in prefs:
             try:
                 prefs[key] = int(prefs[key])
@@ -303,7 +308,7 @@ def fetch_user_preferences(conn, user_id: str) -> dict:
             except (ValueError, TypeError):
                 del prefs[key]
 
-    for key in ['power_zones', 'hr_zones', 'power_zones_custom', 'hr_zones_custom']:
+    for key in ['power_zones', 'hr_zones', 'run_hr_zones', 'power_zones_custom', 'hr_zones_custom']:
         if key in prefs and isinstance(prefs[key], str):
             try:
                 prefs[key] = json.loads(prefs[key])
@@ -410,10 +415,11 @@ def get_training_load(conn, user_id: str, months: int = 6) -> dict:
             if total_dist > 0 and duration > 0:
                 avg_speed = total_dist / duration
 
+        act_lthr = resolve_lthr_for_sport(prefs, sport)
         tss = calculate_activity_tss(
             duration, sport, 
             np_val=np_val, ftp=current_act_ftp, 
-            avg_hr=avg_hr, lthr=lthr, 
+            avg_hr=avg_hr, lthr=act_lthr, 
             avg_speed=avg_speed, threshold_pace=threshold_pace
         )
 
@@ -638,10 +644,11 @@ def get_activity_detail(conn, user_id: str, activity_id: int) -> dict:
         if powers:
             np_val = calculate_normalized_power(pd.Series(powers), np_rolling)
         
+        act_lthr = resolve_lthr_for_sport(prefs, sport)
         tss = calculate_activity_tss(
             activity['duration_sec'], sport,
             np_val=np_val, ftp=ftp,
-            avg_hr=avg_hr, lthr=lthr,
+            avg_hr=avg_hr, lthr=act_lthr,
             avg_speed=speed_for_tss, threshold_pace=prefs.get('threshold_pace', 0)
         )
         
@@ -669,23 +676,23 @@ def get_activity_detail(conn, user_id: str, activity_id: int) -> dict:
         min_hr = min(hrs) if hrs else (raw or {}).get("minHR")
         activity["min_hr"] = round(float(min_hr)) if min_hr is not None and not np.isnan(float(min_hr)) else None
 
-        # Zones (use user preferences or default zones as fallback)
+        # Zones (use sport-specific user preferences or default zones as fallback)
         power_zones_raw = prefs.get('power_zones')
         if not power_zones_raw or not isinstance(power_zones_raw, list):
             power_zones_raw = DEFAULT_POWER_ZONES_LIST
-        hr_zones_raw = prefs.get('hr_zones')
-        if not hr_zones_raw or not isinstance(hr_zones_raw, list):
-            hr_zones_raw = DEFAULT_HR_ZONES_LIST
+        hr_zones_raw = resolve_hr_zones_for_sport(prefs, sport)
         t_power = {z['name']: 0 for z in power_zones_raw}
         t_hr = {z['name']: 0 for z in hr_zones_raw}
         if powers:
             for p in powers:
-                for z in power_zones_raw:
-                    if z['min'] <= p <= z['max']: t_power[z['name']] += 1; break
+                z_name = classify_value_in_zones(p, power_zones_raw)
+                if z_name in t_power:
+                    t_power[z_name] += 1
         if hrs:
             for h in hrs:
-                for z in hr_zones_raw:
-                    if z['min'] <= h <= z['max']: t_hr[z['name']] += 1; break
+                z_name = classify_value_in_zones(h, hr_zones_raw)
+                if z_name in t_hr:
+                    t_hr[z_name] += 1
 
         # Fetch Laps
         cursor.execute(f"SELECT lap_number, start_time, total_elapsed_time, total_distance, avg_speed, max_speed, avg_heart_rate, max_heart_rate FROM {DATABASE_SCHEMA}.laps WHERE activity_id = %s AND user_id = %s ORDER BY lap_number ASC", (activity_id, user_id))
@@ -799,14 +806,13 @@ def get_efficiency_factor(conn, user_id: str, months: int = 6) -> dict:
 
 
 def get_period_intensity_distribution(conn, user_id: str, months: int = 6) -> dict:
-    """Calculates total time in power and HR zones for the period."""
+    """Calculates total time in power and sport-aware HR zones for the period."""
     prefs = fetch_user_preferences(conn, user_id)
     power_zones = prefs.get('power_zones')
     if not power_zones or not isinstance(power_zones, list):
         power_zones = DEFAULT_POWER_ZONES_LIST
-    hr_zones = prefs.get('hr_zones')
-    if not hr_zones or not isinstance(hr_zones, list):
-        hr_zones = DEFAULT_HR_ZONES_LIST
+    cycling_hr_zones = resolve_hr_zones_for_sport(prefs, 'cycling')
+    running_hr_zones = resolve_hr_zones_for_sport(prefs, 'running')
     start_date = datetime.now() - timedelta(days=months * 30)
     df_activities, df_records = fetch_activities_for_user(conn, user_id, start_date)
     if df_records.empty:
@@ -814,20 +820,37 @@ def get_period_intensity_distribution(conn, user_id: str, months: int = 6) -> di
     p_dist = {z['name']: 0 for z in power_zones}
     if 'power' in df_records.columns:
         for p in df_records['power'].dropna():
-            for z in power_zones:
-                if z['min'] <= p <= z['max']: p_dist[z['name']] += 1; break
-    h_dist = {z['name']: 0 for z in hr_zones}
+            z_name = classify_value_in_zones(p, power_zones)
+            if z_name in p_dist:
+                p_dist[z_name] += 1
+    h_dist = {z['name']: 0 for z in cycling_hr_zones}
+    for z in running_hr_zones:
+        h_dist.setdefault(z['name'], 0)
     if 'heart_rate' in df_records.columns:
-        for h in df_records['heart_rate'].dropna():
-            for z in hr_zones:
-                if z['min'] <= h <= z['max']: h_dist[z['name']] += 1; break
+        sport_by_act = df_activities['sport'].to_dict() if 'sport' in df_activities.columns else {}
+        if 'activity_id' in df_records.columns and sport_by_act:
+            for act_id, grp in df_records.groupby('activity_id'):
+                act_sport = sport_by_act.get(act_id, '')
+                zones_for_act = running_hr_zones if is_running_sport(act_sport) else cycling_hr_zones
+                for h in grp['heart_rate'].dropna():
+                    z_name = classify_value_in_zones(h, zones_for_act)
+                    if z_name in h_dist:
+                        h_dist[z_name] += 1
+        else:
+            for h in df_records['heart_rate'].dropna():
+                z_name = classify_value_in_zones(h, cycling_hr_zones)
+                if z_name in h_dist:
+                    h_dist[z_name] += 1
     tp, th = sum(p_dist.values()) or 1, sum(h_dist.values()) or 1
-    return {
+    result = {
         "power": {k: {"min": round(v/60, 1), "pct": round(v/tp*100, 1)} for k,v in p_dist.items()},
         "hr": {k: {"min": round(v/60, 1), "pct": round(v/th*100, 1)} for k,v in h_dist.items()},
         "power_zone_ranges": {z['name']: [z['min'], z['max']] for z in power_zones},
-        "hr_zone_ranges": {z['name']: [z['min'], z['max']] for z in hr_zones}
+        "hr_zone_ranges": {z['name']: [z['min'], z['max']] for z in cycling_hr_zones}
     }
+    if running_hr_zones != cycling_hr_zones:
+        result["run_hr_zone_ranges"] = {z['name']: [z['min'], z['max']] for z in running_hr_zones}
+    return result
 
 
 def get_vo2max_history(conn, user_id: str, months: int = 6) -> dict:
@@ -1041,9 +1064,10 @@ def get_activities_list(conn, user_id: str, start_date: datetime, end_date: date
         tss = stored_metrics.get('tss')
 
         if tss is None:
+            act_lthr = resolve_lthr_for_sport(prefs, sport)
             tss = calculate_activity_tss(
                 duration, sport,
-                avg_hr=avg_hr, lthr=lthr,
+                avg_hr=avg_hr, lthr=act_lthr,
                 avg_speed=avg_speed_ms, threshold_pace=threshold_pace
             )
 
