@@ -18,6 +18,7 @@ import { Line, Bar, Doughnut, Chart } from 'react-chartjs-2';
 import api from '../services/api';
 import { Spinner } from '../components/ui';
 import RunningEvolutionSection from '../components/analytics/RunningEvolutionSection';
+import PeriodAnalysisPanel from '../components/analytics/PeriodAnalysisPanel';
 import { Activity, Zap, TrendingUp, CheckCircle2, HelpCircle, Wind, Clock, BarChart3, Heart } from 'lucide-react';
 
 ChartJS.register(
@@ -215,6 +216,9 @@ const Analytics = () => {
           ))}
         </div>
       </div>
+
+      {/* On-demand AI interpretation of the selected period */}
+      <PeriodAnalysisPanel period={period} />
 
       {/* KPIs */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">

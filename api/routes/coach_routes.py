@@ -5,6 +5,7 @@ from api.services.coach_service import (
     generate_coach_report,
     get_upcoming_workouts,
     analyze_single_activity,
+    analyze_period,
     get_weekly_tss_comparison,
     get_weekly_summary
 )
@@ -65,6 +66,33 @@ async def analyze_activity(request: Request, activity_id: int, user_id: str = De
         if "error" in result:
             raise HTTPException(status_code=400, detail=result["error"])
         return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        conn.close()
+
+
+@router.post("/analyze-period")
+@limiter.limit("10/minute")
+async def analyze_analytics_period(
+    request: Request,
+    months: int = Query(6, ge=1, le=36, description="Number of months to analyze"),
+    focus: str = Query("all", pattern="^(all|cycling|running)$", description="Analysis focus"),
+    user_id: str = Depends(get_current_user),
+):
+    """
+    On-demand AI strategic analysis of the selected Analytics period (not persisted).
+    """
+    conn = get_db_connection()
+    if not conn:
+        raise HTTPException(status_code=500, detail="Database connection failed")
+    try:
+        result = await analyze_period(conn, user_id, months=months, focus=focus)
+        if "error" in result:
+            raise HTTPException(status_code=400, detail=result["error"])
+        return result
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
     finally:

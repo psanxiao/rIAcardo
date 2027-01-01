@@ -32,6 +32,7 @@ GLOBAL_REPORT_PROMPT = f"{PROMPTS_DIR}/global_report.md"
 ACTIVITY_CYCLING_PROMPT = f"{PROMPTS_DIR}/activity_cycling.md"
 ACTIVITY_RUNNING_PROMPT = f"{PROMPTS_DIR}/activity_running.md"
 ACTIVITY_STRENGTH_PROMPT = f"{PROMPTS_DIR}/activity_strength.md"
+PERIOD_ANALYSIS_PROMPT = f"{PROMPTS_DIR}/period_analysis.md"
 DATABASE_SCHEMA = "public"
 
 _SPANISH_WEEKDAYS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
@@ -1372,3 +1373,175 @@ def get_weekly_summary(conn, user_id: str, date_str: str) -> dict:
         summary['load'] = None
 
     return summary
+
+
+def _build_period_analysis_payload(conn, user_id: str, months: int = 6, focus: str = "all") -> dict:
+    """
+    Assembles a compact, structured summary of the selected Analytics period
+    (3/6/12/24 months) tailored to the requested focus ('all', 'cycling', 'running').
+    """
+    from api.services.analysis_service import (
+        get_training_load,
+        get_mmp_data,
+        get_efficiency_factor,
+        get_period_intensity_distribution,
+        get_volume_analysis,
+        get_thresholds_history,
+    )
+    from api.services.running_evolution import get_running_evolution
+
+    prefs = fetch_user_preferences(conn, user_id)
+    focus_norm = (focus or "all").strip().lower()
+    if focus_norm not in ("all", "cycling", "running"):
+        focus_norm = "all"
+
+    load = get_training_load(conn, user_id, months)
+    volume_monthly = get_volume_analysis(conn, user_id, months, "month")
+    intensity = get_period_intensity_distribution(conn, user_id, months)
+    thresholds = get_thresholds_history(conn, user_id)
+
+    ctl_series = load.get("ctl") or []
+    training_load_summary = {
+        "ctl_start": round(float(ctl_series[0]), 1) if ctl_series else None,
+        "ctl_end": round(float(load.get("current_ctl") or 0), 1) if ctl_series else None,
+        "ctl_peak": round(float(max(ctl_series)), 1) if ctl_series else None,
+        "current_atl": round(float(load.get("current_atl") or 0), 1) if ctl_series else None,
+        "current_tsb": round(float(load.get("current_tsb") or 0), 1) if ctl_series else None,
+    }
+
+    monthly_vol = [
+        {"month": lbl, "tss": tss, "hours": hrs}
+        for lbl, tss, hrs in zip(
+            volume_monthly.get("labels") or [],
+            volume_monthly.get("tss") or [],
+            volume_monthly.get("hours") or [],
+        )
+    ]
+
+    payload = {
+        "period_months": months,
+        "focus": focus_norm,
+        "athlete_goal": prefs.get("athlete_goal") or None,
+        "thresholds": thresholds,
+        "training_load": training_load_summary,
+        "monthly_volume_total": monthly_vol[-12:],
+    }
+
+    if focus_norm in ("all", "cycling"):
+        mmp = get_mmp_data(conn, user_id, months)
+        ef_bike = get_efficiency_factor(conn, user_id, months)
+        ef_vals = ef_bike.get("values") or []
+        ef_dates = ef_bike.get("dates") or []
+        k = min(4, max(1, len(ef_vals) // 2)) if len(ef_vals) >= 2 else 0
+        bike_ef_summary = {
+            "rides_with_ef": len(ef_vals),
+            "baseline_ef": round(sum(ef_vals[:k]) / k, 3) if k else None,
+            "current_ef": round(sum(ef_vals[-k:]) / k, 3) if k else (ef_vals[-1] if ef_vals else None),
+            "recent_points": [
+                {"date": d, "ef": v} for d, v in zip(ef_dates[-8:], ef_vals[-8:])
+            ],
+        }
+        payload["cycling"] = {
+            "ftp": mmp.get("ftp"),
+            "w_prime_kj": mmp.get("w_prime_kj"),
+            "mmp_curve": mmp.get("mmp_curve"),
+            "all_time_curve": mmp.get("all_time_curve"),
+            "efficiency_factor": bike_ef_summary,
+            "power_zone_distribution": intensity.get("power"),
+        }
+
+    if focus_norm in ("all", "running"):
+        run_evo = get_running_evolution(conn, user_id, months)
+        if run_evo.get("has_data"):
+            payload["running"] = {
+                "summary": run_evo.get("summary"),
+                "monthly": run_evo.get("monthly"),
+                "recurring_routes": [
+                    {
+                        "label": r["label"],
+                        "run_count": r["run_count"],
+                        "first_ef": r["first_ef"],
+                        "latest_ef": r["latest_ef"],
+                        "ef_delta_pct": r["ef_delta_pct"],
+                        "first_hr": r["first_hr"],
+                        "latest_hr": r["latest_hr"],
+                        "hr_delta": r["hr_delta"],
+                    }
+                    for r in (run_evo.get("recurring_routes") or [])
+                ],
+                "recent_sessions": (run_evo.get("sessions") or [])[-8:],
+            }
+        else:
+            payload["running"] = {"has_data": False}
+
+    if intensity.get("hr"):
+        payload["hr_zone_distribution"] = intensity.get("hr")
+
+    return payload
+
+
+async def analyze_period(conn, user_id: str, months: int = 6, focus: str = "all") -> dict:
+    """
+    On-demand AI strategic interpretation of the selected Analytics period
+    (3, 6, 12 or 24 months) without persisting a report in the database.
+    """
+    api_key = os.getenv("GROQ_API_KEY", GROQ_API_KEY)
+    if not api_key:
+        return {"error": "GROQ_API_KEY is not configured."}
+
+    months_clamped = max(1, min(36, int(months or 6)))
+    focus_norm = (focus or "all").strip().lower()
+    if focus_norm not in ("all", "cycling", "running"):
+        focus_norm = "all"
+
+    payload = _build_period_analysis_payload(conn, user_id, months_clamped, focus_norm)
+
+    if focus_norm == "running" and not (payload.get("running") or {}).get("summary"):
+        return {
+            "error": f"No hay suficientes salidas de carrera a pie en los últimos {months_clamped} meses para analizar."
+        }
+    if focus_norm == "cycling":
+        bike = payload.get("cycling") or {}
+        has_bike = bool((bike.get("efficiency_factor") or {}).get("rides_with_ef")) or bool(
+            any((v or 0) > 0 for v in (bike.get("mmp_curve") or {}).values())
+        )
+        if not has_bike:
+            return {
+                "error": f"No hay suficientes datos de ciclismo en los últimos {months_clamped} meses para analizar."
+            }
+    if focus_norm == "all" and not payload.get("monthly_volume_total"):
+        return {
+            "error": f"No hay actividades suficientes en los últimos {months_clamped} meses para analizar."
+        }
+
+    try:
+        with open(PERIOD_ANALYSIS_PROMPT, "r", encoding="utf-8") as f:
+            instructions = f.read()
+    except FileNotFoundError:
+        return {"error": f"Instructions file not found: {PERIOD_ANALYSIS_PROMPT}"}
+
+    coach_persona = _load_coach_persona()
+    system_prompt = f"{coach_persona}\n\n{instructions}" if coach_persona else instructions
+    user_prompt = (
+        f"Analiza la evolución del atleta en los últimos {months_clamped} meses "
+        f"(foco: {focus_norm}) con los siguientes datos agregados (JSON):\n"
+        f"{json.dumps(payload, indent=2, ensure_ascii=False)}"
+    )
+
+    try:
+        analysis_markdown = await _call_groq(
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=0.4,
+        )
+        return {
+            "status": "ok",
+            "months": months_clamped,
+            "focus": focus_norm,
+            "analysis": analysis_markdown,
+            "generated_at": datetime.now().isoformat(),
+        }
+    except Exception as e:
+        return {"error": f"Error al generar el análisis de periodo: {str(e)}"}

@@ -663,3 +663,55 @@ class TestWeeklyReportChain:
         payload = json.loads(json_block)
         assert "next_7_days_plan" not in payload
         assert "last_7_days" not in payload
+
+
+class TestAnalyzePeriod:
+    @patch("api.services.coach_service._call_groq")
+    @patch("api.services.coach_service._build_period_analysis_payload")
+    def test_analyze_period_running_focus_sends_payload_and_returns_markdown(
+        self, mock_build_payload, mock_call_groq, monkeypatch
+    ):
+        from api.services.coach_service import analyze_period
+
+        monkeypatch.setenv("GROQ_API_KEY", "test-key")
+        mock_build_payload.return_value = {
+            "period_months": 6,
+            "focus": "running",
+            "athlete_goal": "Mantener forma corriendo",
+            "thresholds": {"lthr": 166, "run_lthr": 178},
+            "training_load": {"ctl_start": 40, "ctl_end": 52},
+            "monthly_volume_total": [{"month": "2026-12", "tss": 450, "hours": 14.0}],
+            "running": {
+                "summary": {"total_runs": 12, "current_ef": 1.27, "cruise_hr_delta": -11.0},
+                "monthly": [],
+                "recurring_routes": [],
+            },
+        }
+        mock_call_groq.return_value = "### Clara mejora aeróbica en carrera\n\n> - **Evolución clave:** EF sube a 1.27."
+
+        res = asyncio.run(analyze_period(MagicMock(), "u1", months=6, focus="running"))
+        assert res["status"] == "ok"
+        assert res["months"] == 6
+        assert res["focus"] == "running"
+        assert "Clara mejora aeróbica" in res["analysis"]
+        sent_user = mock_call_groq.call_args.kwargs["messages"][1]["content"]
+        assert '"focus": "running"' in sent_user
+        assert '"current_ef": 1.27' in sent_user
+
+    @patch("api.services.coach_service._call_groq")
+    @patch("api.services.coach_service._build_period_analysis_payload")
+    def test_analyze_period_returns_error_when_running_has_no_data(
+        self, mock_build_payload, mock_call_groq, monkeypatch
+    ):
+        from api.services.coach_service import analyze_period
+
+        monkeypatch.setenv("GROQ_API_KEY", "test-key")
+        mock_build_payload.return_value = {
+            "period_months": 3,
+            "focus": "running",
+            "monthly_volume_total": [{"month": "2026-12", "tss": 300, "hours": 10.0}],
+            "running": {"has_data": False},
+        }
+        res = asyncio.run(analyze_period(MagicMock(), "u1", months=3, focus="running"))
+        assert "error" in res
+        mock_call_groq.assert_not_called()
